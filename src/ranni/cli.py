@@ -2,6 +2,7 @@
 
     ranni scan <image> [--debug]     one screenshot: tiles, selected relic, effects, score
     ranni setup                      draw where things are on the Small Jar screen, live over the game (Windows)
+    ranni test                       show live whether the cheap check sees the Small Jar popup (Windows)
     ranni run                        live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
 """
 
@@ -29,7 +30,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("image", type=Path)
     p.add_argument("--debug", action="store_true", help="save debug/<name>/scene.png with everything drawn")
 
-    p = sub.add_parser("setup", help="draw where things are on the Small Jar screen, live over the game (Windows)")
+    sub.add_parser("setup", help="draw where things are on the Small Jar screen, live over the game (Windows)")
+
+    p = sub.add_parser("test", help="show live whether the cheap check sees the Small Jar popup (Windows)")
     p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
 
     p = sub.add_parser("run", help="live overlay (Windows)")
@@ -43,7 +46,14 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("`ranni setup` needs Windows (it draws over the game)")
         from ranni.overlay.setup import setup
 
-        setup(args.layout, args.capture)
+        setup(args.layout)
+        return 0
+    if args.cmd == "test":
+        if sys.platform != "win32":
+            raise SystemExit("`ranni test` needs Windows (it draws over the game)")
+        from ranni.overlay.detection import show_detection
+
+        show_detection(args.layout, args.capture)
         return 0
 
     manager = EffectManager(args.effects, args.deep_effects)

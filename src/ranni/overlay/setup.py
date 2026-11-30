@@ -5,9 +5,9 @@ UNTESTED: written on macOS.
 
 How it goes:
   1. A 5 second countdown, to switch to the game with the Small Jar popup open (and a relic in it).
-  2. One frame of the screen is grabbed, and a dimmed window covers the game. Unlike the normal overlay, this one
-     takes the mouse.
-  3. Drag a box for each step it asks for. Backspace redoes the last box, Esc quits without saving.
+  2. A dimmed window covers the game. Unlike the normal overlay, this one takes the mouse.
+  3. Drag two boxes: where the effects are (OCR reads only there), and the row of relics to pick from.
+     Backspace redoes the last box, Esc quits without saving.
   4. After the last box, Enter saves the layout to settings/layout.json (see screen/regions.py).
 """
 
@@ -17,21 +17,17 @@ import time
 import tkinter as tk
 from pathlib import Path
 
-import numpy as np
-
 from ranni.screen import Box
-from ranni.screen.capture import open_capture
-from ranni.screen.regions import Landmark, LayoutFile, ScreenLayout, thumbnail, to_fractions
+from ranni.screen.regions import FractionBox, LayoutFile, ScreenLayout, to_fractions
 
 SCREEN = "small_jar"
 STEPS = [
-    "Drag a box around the relic's effect lines (all of them, with a little room around)",
-    "Drag a box around something on the Small Jar popup that never changes, like its title",
-    "Drag a box around another part that never changes, like a corner of its frame",
+    "Drag a box around where the effects are: below the relic's name, wide and tall enough for long effects",
+    "Drag a box around the row of relics you pick from",
 ]
 COUNTDOWN = 5  # seconds
 DIM = 0.45  # how see-through the dimmed window is (0 invisible, 1 solid)
-COLORS = ["#ffdc00", "#50dc50", "#50dc50"]  # effects box yellow, landmarks green
+COLORS = ["#ffdc00", "#50dc50"]  # effects box yellow, relics box green
 
 
 class SetupWindow:
@@ -58,6 +54,10 @@ class SetupWindow:
         self.root.bind("<Return>", self._save)
         self.root.bind("<Escape>", lambda _: self.root.destroy())
         self._redraw()
+
+    def size(self) -> tuple[int, int]:
+        """The screen's width and height in pixels (the same pixels the captured frames have)."""
+        return self.root.winfo_screenwidth(), self.root.winfo_screenheight()
 
     def run(self) -> list[Box] | None:
         self.root.focus_force()
@@ -100,7 +100,7 @@ class SetupWindow:
         self.canvas.delete("all")
         boxes = self.boxes + ([current] if current else [])
         for i, (x, y, w, h) in enumerate(boxes):
-            self.canvas.create_rectangle(x, y, x + w, y + h, outline=COLORS[min(i, len(COLORS) - 1)], width=3)
+            self.canvas.create_rectangle(x, y, x + w, y + h, outline=COLORS[i], width=3)
         step = len(self.boxes)
         prompt = (f"Step {step + 1} of {len(STEPS)}: {STEPS[step]}" if step < len(STEPS)
                   else "Done: Enter saves")
@@ -109,35 +109,29 @@ class SetupWindow:
         self.canvas.create_text(40, 85, text=help_line, anchor="nw", fill="white", font=("Segoe UI", 14))
 
 
-def setup(layout_path: str | Path, capture_kind: str = "auto") -> None:
+def setup(layout_path: str | Path) -> None:
     from ranni.overlay.window import make_dpi_aware
 
-    make_dpi_aware()  # so the window's coordinates are the frame's pixels
+    make_dpi_aware()  # so the window's coordinates are real pixels, the same as captured frames
     print(f"Switch to the game and open the Small Jar popup with a relic in it. Starting in {COUNTDOWN} seconds...")
     for left in range(COUNTDOWN, 0, -1):
         print(f"  {left}")
         time.sleep(1)
 
-    capture = open_capture(capture_kind)
-    try:
-        frame: np.ndarray = capture.grab()
-    finally:
-        capture.close()
-
-    boxes = SetupWindow().run()
+    window = SetupWindow()
+    size = window.size()
+    boxes = window.run()
     if boxes is None:
         print("Cancelled; nothing saved.")
         return
 
-    effects, *landmarks = [to_fractions(box, frame) for box in boxes]
-    layout = ScreenLayout(effects, [Landmark(box, thumbnail(frame, box)) for box in landmarks])
-    LayoutFile(layout_path).save(SCREEN, layout)
-    print(f"Saved to {layout_path}:")
-    print(f"  effects:   {_percent(effects)}")
-    for box in landmarks:
-        print(f"  landmark:  {_percent(box)}")
+    effects, relics = [to_fractions(box, size) for box in boxes]
+    LayoutFile(layout_path).save(SCREEN, ScreenLayout(effects, relics))
+    print(f"Saved to {layout_path} (as parts of the {size[0]}x{size[1]} screen):")
+    print(f"  effects: {_percent(effects)}")
+    print(f"  relics:  {_percent(relics)}")
 
 
-def _percent(box: tuple[float, float, float, float]) -> str:
+def _percent(box: FractionBox) -> str:
     x, y, w, h = box
     return f"x {x:.1%}  y {y:.1%}  w {w:.1%}  h {h:.1%}"

@@ -18,28 +18,47 @@ import cv2
 import numpy as np
 
 from ranni.screen import Box
+from ranni.screen.regions import FractionBox, to_pixels
 
 WORK_HEIGHT = 540  # detection runs at this height, whatever the screenshot size
 MIN_SIZE, MAX_SIZE = 0.06, 0.30  # tile size as a fraction of image height
+# Inside a box drawn around a row of relics (find_relics_in), tiles are about as tall as the box, so only those sizes
+# are tried, on a small copy: that's what makes it fast.
+ROW_WORK_HEIGHT = 96
+ROW_MIN_SIZE, ROW_MAX_SIZE = 0.45, 1.0
 SIZE_STEP = 1.04  # try sizes 4% apart
 MIN_SCORE = 0.45  # border coverage minus overshoot, 0..1
 MAX_INNER_LINE = 0.4  # reject if a straight line crosses this much of the middle
 MIN_ART = 0.04  # fraction of edge pixels needed inside a tile
 
 
-def find_relics(image: np.ndarray) -> list[Box]:
-    """Boxes (x, y, w, h) in the image's pixels, top-to-bottom then left-to-right."""
-    f = WORK_HEIGHT / image.shape[0]
+def find_relics_in(image: np.ndarray, box: FractionBox) -> list[Box]:
+    """The relic tiles inside a box of the screen (like the row of relics in layout.json), in the image's pixels."""
+    x0, y0, w, h = to_pixels(box, image)
+    part = image[y0:y0 + h, x0:x0 + w]
+    if part.size == 0:
+        return []
+    found = find_relics(part, ROW_WORK_HEIGHT, ROW_MIN_SIZE, ROW_MAX_SIZE)
+    return [(x + x0, y + y0, bw, bh) for x, y, bw, bh in found]
+
+
+def find_relics(image: np.ndarray, work_height: int = WORK_HEIGHT,
+                min_size: float = MIN_SIZE, max_size: float = MAX_SIZE) -> list[Box]:
+    """
+    Boxes (x, y, w, h) in the image's pixels, top-to-bottom then left-to-right.
+    The search runs on a copy work_height pixels tall and tries tile sizes from min_size to max_size of that height.
+    """
+    f = work_height / image.shape[0]
     small = cv2.resize(image, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
     edges = cv2.Canny(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), 20, 60)
-    horizontal, vertical = _straight_lines(edges)
-
     h, w = edges.shape
-    sums = _RunningSums(horizontal, vertical, pad=int(0.1 * MAX_SIZE * h) + 2)
+    horizontal, vertical = _straight_lines(edges, min_length=max(3, int(0.5 * min_size * h)))
+
+    sums = _RunningSums(horizontal, vertical, pad=int(0.1 * max_size * h) + 2)
 
     candidates = []
-    size = int(MIN_SIZE * h)
-    while size <= MAX_SIZE * h:
+    size = int(min_size * h)
+    while size <= max_size * h:
         ys, xs, scores = _square_scores(sums, size, h - size, w - size)
         candidates += zip(scores.tolist(), xs.tolist(), ys.tolist(), [size] * len(xs))
         size = max(size + 1, int(size * SIZE_STEP))
@@ -57,9 +76,9 @@ def find_relics(image: np.ndarray) -> list[Box]:
     return boxes
 
 
-def _straight_lines(edges: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Float masks (0/1) of horizontal and vertical edge runs at least 3% of the height long."""
-    length = max(3, int(0.03 * edges.shape[0]))
+def _straight_lines(edges: np.ndarray, min_length: int) -> tuple[np.ndarray, np.ndarray]:
+    """Float masks (0/1) of horizontal and vertical edge runs at least min_length pixels long (half the smallest tile)."""
+    length = min_length
     thicken = np.ones((3, 3), np.uint8)
     horizontal = cv2.morphologyEx(edges, cv2.MORPH_OPEN, np.ones((1, length), np.uint8))
     vertical = cv2.morphologyEx(edges, cv2.MORPH_OPEN, np.ones((length, 1), np.uint8))

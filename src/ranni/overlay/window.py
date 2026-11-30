@@ -66,7 +66,7 @@ class Overlay:
         """A small line of text in the bottom-left corner."""
         self.canvas.delete("status")
         height = self.root.winfo_height()
-        self._badge(text, 12, height - 40, 11, WHITE, tag="status")
+        self.badge(text, 12, height - 40, 11, WHITE, tag="status")
 
     def show(self, scene: Scene) -> None:
         self.clear()
@@ -82,7 +82,7 @@ class Overlay:
             if selected and scene.score is not None:
                 label = score_text(scene.score)
             if label is not None:
-                self._badge(label, x + 4, y + 4, font, color)
+                self.badge(label, x + 4, y + 4, font, color)
 
         if self.show_text_boxes:
             for line in scene.lines:
@@ -97,17 +97,17 @@ class Overlay:
                 x, y, w, h = e.box
                 pts = scene.score.points.get(e.match.official_text)
                 text = f"{pts:+g}" if pts is not None else "ruled out"
-                self._badge(text, x + w + round(10 * s), y, round(13 * s), GREEN if pts else WHITE)
+                self.badge(text, x + w + round(10 * s), y, round(13 * s), GREEN if pts else WHITE)
             anchor = scene.details_icon or (scene.effects[0].box if scene.effects else None)
             if anchor is not None:
                 x, y, w, h = anchor
-                self._badge(summary(scene.score), x, max(0, y - round(40 * s)), round(14 * s), YELLOW)
+                self.badge(summary(scene.score), x, max(0, y - round(40 * s)), round(14 * s), YELLOW)
 
         t = scene.timings
         self.status("Ranni live  |  " + "  ".join(f"{k} {v:.0f}ms" for k, v in t.items())
                     + "  |  Ctrl+Alt+Space: off   Ctrl+Alt+End: quit")
 
-    def _badge(self, text: str, x: int, y: int, size: int, color: str, tag: str = "") -> None:
+    def badge(self, text: str, x: int, y: int, size: int, color: str, tag: str = "") -> None:
         item = self.canvas.create_text(x + 6, y + 4, text=text, anchor="nw", fill=color,
                                        font=("Segoe UI", max(8, size), "bold"), tags=tag)
         x0, y0, x1, y1 = self.canvas.bbox(item)
