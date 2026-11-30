@@ -11,7 +11,6 @@ Threads:
 
 from __future__ import annotations
 
-import ctypes
 import queue
 import signal
 import threading
@@ -22,14 +21,14 @@ from ranni.screen.capture import open_capture
 from ranni.relics.manager import EffectManager
 from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, VK_SPACE, Hotkeys
 from ranni.screen.ocr import default_engine
-from ranni.overlay.window import Overlay
+from ranni.overlay.window import Overlay, make_dpi_aware
 from ranni.scan import Scene, scan
 from ranni.relics.builds import Scorer
 from ranni.screen.tracking import TileMemory
 
 
 def run(manager: EffectManager, scorer: Scorer | None, capture_kind: str = "auto", interval: float = 0.25, show_text_boxes: bool = True) -> None:
-    _make_dpi_aware()  # before any window or capture, so all coordinates are real pixels
+    make_dpi_aware()  # before any window or capture, so all coordinates are real pixels
     overlay = Overlay(show_text_boxes)
     if not overlay.hidden_from_capture:
         print("warning: this Windows version can't hide the overlay from capture; "
@@ -117,10 +116,3 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, capture_kind: str,
     finally:
         if capture is not None:
             capture.close()
-
-
-def _make_dpi_aware() -> None:
-    try:
-        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # per-monitor v2
-    except Exception:
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)

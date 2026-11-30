@@ -24,6 +24,14 @@ WDA_EXCLUDEFROMCAPTURE = 0x11
 GA_ROOT = 2
 
 
+def make_dpi_aware() -> None:
+    """Call before any window or capture, so window coordinates and captured frames are both in real pixels."""
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # per-monitor v2
+    except Exception:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+
+
 class Overlay:
     def __init__(self, show_text_boxes: bool = True) -> None:
         import tkinter as tk

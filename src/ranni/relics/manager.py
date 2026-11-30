@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 
 from rapidfuzz import fuzz, process, utils
@@ -83,13 +84,17 @@ class EffectManager:
     @staticmethod
     def _variants(text: str) -> list[str]:
         """
-        The ways to try a line: as it is, and without its first word if that's only 1-2 characters.
-        Each effect has a small icon in front of it, and OCR sometimes reads the icon as a stray letter or two.
+        The ways to try a line, best first. Each effect has a small icon in front of it, and OCR often reads the icon
+        as part of the line: a stray symbol, digit or a few letters, like "© Improved...", "8 Faith +1", "lil Vigor +2".
+          1. Without anything before the first letter: every effect starts with a letter or "[", so that's the icon.
+          2. The line as it is.
+          3. Without its first word, if that's only 1-3 characters (the icon read as letters, like "lil").
         """
-        parts = text.split(maxsplit=1)
-        if len(parts) == 2 and len(parts[0]) <= 2 and not parts[0].isdigit():
-            return [text, parts[1]]
-        return [text]
+        cleaned = re.sub(r"^[^A-Za-z\[]+", "", text)
+        first, _, rest = text.partition(" ")
+        variants = [cleaned, text, rest.strip() if len(first) <= 3 else ""]
+        return list(dict.fromkeys(v for v in variants if v))  # without empty or repeated ones, in order
+
 
     def _match_one(self, text: str, deep: bool) -> Match | None:
         effects = self.effects(deep)

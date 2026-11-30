@@ -1,6 +1,7 @@
 """Command line.
 
     ranni scan <image> [--debug]     one screenshot: tiles, selected relic, effects, score
+    ranni setup                      draw where things are on the Small Jar screen, live over the game (Windows)
     ranni run                        live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
 """
 
@@ -21,11 +22,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--builds", type=Path, default=Path("settings/builds.json"))
     parser.add_argument("--effects", type=Path, default=Path("settings/effects.json"))
     parser.add_argument("--deep-effects", type=Path, default=Path("settings/deep_effects.json"))
+    parser.add_argument("--layout", type=Path, default=Path("settings/layout.json"))
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("scan", help="scan one screenshot file")
     p.add_argument("image", type=Path)
     p.add_argument("--debug", action="store_true", help="save debug/<name>/scene.png with everything drawn")
+
+    p = sub.add_parser("setup", help="draw where things are on the Small Jar screen, live over the game (Windows)")
+    p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
 
     p = sub.add_parser("run", help="live overlay (Windows)")
     p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
@@ -33,6 +38,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-text-boxes", action="store_true", help="don't outline every line of text OCR found")
 
     args = parser.parse_args(argv)
+    if args.cmd == "setup":
+        if sys.platform != "win32":
+            raise SystemExit("`ranni setup` needs Windows (it draws over the game)")
+        from ranni.overlay.setup import setup
+
+        setup(args.layout, args.capture)
+        return 0
+
     manager = EffectManager(args.effects, args.deep_effects)
     scorer = Scorer(args.builds, manager) if args.builds.exists() else None
     if scorer is None:
