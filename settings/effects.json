@@ -740,7 +740,7 @@
 		},
 		{
 			"name": "[Scholar] Prevent slowing of Character Skill",
-			"pattern": "\\[Scholar\\] Prevent slowing of Character Skill",
+			"pattern": "\\[Scholar\\] Prevent slowing of Character Skill progress",
 			"stackable": false,
 			"description": "Slows the decay rate of the Analyze meter"
 		},
