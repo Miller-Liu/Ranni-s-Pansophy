@@ -124,7 +124,7 @@
 		},
 		{
 			"name": "Attack power permanently increased for each night invader defeated",
-			"pattern": "Attack power up after defeating a Night Invader",
+			"pattern": "Attack power increased for each Night Invader defeated",
 			"stackable": false,
 			"description": "Increases damage by 1.07x per invader"
 		},
@@ -244,8 +244,8 @@
 			"note": "Exclusive to Glass Necklace"
 		},
 		{
-			"name": "Attack power increases after using grease items",
-			"pattern": "Attack power increases after using grease items",
+			"name": "Physical attack power increases after using grease items",
+			"pattern": "Physical attack power increases after using grease items",
 			"stackable": false,
 			"description": "Increases physical damage by 1.1x for 30 seconds",
 			"note": "Same duration as grease"
