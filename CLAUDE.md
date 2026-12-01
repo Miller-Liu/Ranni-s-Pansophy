@@ -51,8 +51,8 @@ src/ranni/
     windows_ocr.py         the Windows OCR engine                                Windows
     layout.py              line_below, union (wrapped effects)
     tracking.py            TileMemory: keep scores attached to tiles
-    regions.py             LayoutFile / ScreenLayout: settings/layout.json, boxes as fractions of the screen (effects, relics)
-    check.py               ScreenCheck: the cheap check before OCR (>= 2 squares in the relic box = Small Jar popup), ~8 ms
+    regions.py             LayoutFile / ScreenLayout: settings/layout.json, boxes as fractions of the screen (frame, relics, effects)
+    check.py               FrameCheck: the cheap Small Jar check (a line on all 4 sides of the saved popup frame), ~0.2 ms; snap() for setup
   relics/                KNOWING: text -> effect -> score. Pure Python, plain strings only, no screen imports
     manager.py             EffectManager: loads effects.json, decides which effect a line shows
     effect.py              Effect (checks itself on load, fills its description), Match, EffectsError
@@ -62,8 +62,8 @@ src/ranni/
     window.py              transparent click-through Tk overlay                  Windows
     draw.py                draw a Scene on a saved image (--debug)
     hotkeys.py             global hotkeys thread                                 Windows
-    setup.py               `ranni setup`: drag the effects and relics boxes live over the game     Windows
-    detection.py           `ranni test`: live "Small Jar: detected / not detected" over the game  Windows
+    setup.py               `ranni setup small_jar`: drag frame (snaps), relics and effects boxes live    Windows
+    detection.py           `ranni test`: hidden until a set-up screen is detected, then shows its boxes  Windows
   scan.py                the pipeline -> Scene; joins screen/ and relics/ (find_effects: OCR lines -> FoundEffect with box)
   app.py                 live mode wiring                                      Windows
   cli.py                 `ranni scan <image> [--debug]`, `ranni run`

@@ -1,8 +1,8 @@
 """Command line.
 
     ranni scan <image> [--debug]     one screenshot: tiles, selected relic, effects, score
-    ranni setup                      draw where things are on the Small Jar screen, live over the game (Windows)
-    ranni test                       show live whether the cheap check sees the Small Jar popup (Windows)
+    ranni setup small_jar            draw where things are on that screen, live over the game (Windows)
+    ranni test                       runs over the game, pops up only while a set-up screen is detected (Windows)
     ranni run                        live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
 """
 
@@ -17,6 +17,8 @@ import cv2
 from ranni.relics.manager import EffectManager
 from ranni.relics.builds import Scorer
 
+SCREENS = ["small_jar"]  # screens `ranni setup` knows (overlay/setup.py imports tkinter, so it isn't imported here)
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ranni")
@@ -30,9 +32,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("image", type=Path)
     p.add_argument("--debug", action="store_true", help="save debug/<name>/scene.png with everything drawn")
 
-    sub.add_parser("setup", help="draw where things are on the Small Jar screen, live over the game (Windows)")
+    p = sub.add_parser("setup", help="draw where things are on a screen, live over the game (Windows)")
+    p.add_argument("screen", choices=list(SCREENS))
+    p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
 
-    p = sub.add_parser("test", help="show live whether the cheap check sees the Small Jar popup (Windows)")
+    p = sub.add_parser("test", help="runs over the game, pops up only while a set-up screen is detected (Windows)")
     p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
 
     p = sub.add_parser("run", help="live overlay (Windows)")
@@ -46,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("`ranni setup` needs Windows (it draws over the game)")
         from ranni.overlay.setup import setup
 
-        setup(args.layout)
+        setup(args.layout, args.screen, args.capture)
         return 0
     if args.cmd == "test":
         if sys.platform != "win32":
