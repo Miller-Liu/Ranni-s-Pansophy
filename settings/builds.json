@@ -90,7 +90,7 @@
         "Attack power increased for each evergaol prisoner defeated": 2,
         "[Executor] Roaring restores HP while art is active": 2,
         "HP Recovery From Successful Guarding": 2,
-        "Art gauge charged from successful guarding": 2
+        "Successful guarding fills more of the Art gauge": 2
       },
       "deep effect": {},
       "deep curse": {}
