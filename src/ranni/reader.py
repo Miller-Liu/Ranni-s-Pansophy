@@ -14,8 +14,9 @@ Doing as little as possible on each frame:
     deep_effects.json only; any other relic's in effects.json only (scan.find_relic_effects).
   - OCR reads only the effects area, enlarged a little so the text is a comfortable size for it.
 
-Scores are remembered per relic (screen/tracking.py) and forgotten once the popup has been closed for a moment, since
-the next popup is a new batch of relics.
+Scores are remembered per relic (screen/tracking.py). Each time the popup shows up again it's a new row of relics
+(a new batch): everything is forgotten once the popup is gone for a moment, or once the visible relics haven't lined
+up with the remembered row for RESTART_AFTER seconds (in case the popup was swapped without disappearing).
 """
 
 from __future__ import annotations
@@ -43,7 +44,8 @@ OCR_SCREEN_HEIGHT = 1620  # OCR reads the effects area enlarged as if the screen
 PANEL_SCREEN_HEIGHT = 360
 PANEL_PIXEL = 24  # brightness 0-255
 PANEL_CHANGED = 0.0003  # ~5 pixels of a 1080p effects area: one changed digit is more
-FORGET_AFTER = 1.0  # seconds the popup must be gone before its scores are forgotten
+FORGET_AFTER = 0.25  # seconds the popup must be gone before its row is forgotten (a new popup is a new row)
+RESTART_AFTER = 2.0  # seconds the visible relics may not line up with the remembered row before starting a new one
 
 
 class LiveReader:
@@ -61,6 +63,7 @@ class LiveReader:
         self.stored: Scene | None = None  # the last read stored in the row memory
         self.selected: Box | None = None  # the last tile seen selected
         self.gone_since: float | None = None  # when the popup was last seen closing
+        self.unplaced_since: float | None = None  # since when the visible relics don't line up with the row
 
     def look(self, image: np.ndarray) -> Scene | None:
         """Everything the overlay needs for this frame, or None while the screen isn't showing."""
@@ -99,7 +102,17 @@ class LiveReader:
         self.previous = panel
         lap(step)
 
-        places = self.row.place(fingerprints(image, tiles))  # where each visible tile is in the remembered row
+        looks = fingerprints(image, tiles)
+        places = self.row.place(looks)  # where each visible tile is in the remembered row
+        if places is None and tiles:
+            now = time.monotonic()
+            if self.unplaced_since is None:
+                self.unplaced_since = now
+            elif now - self.unplaced_since >= RESTART_AFTER:  # a different row: start over with this one
+                self._start_over()
+                places = self.row.place(looks)
+        else:
+            self.unplaced_since = None
         # Store a new read on the selected relic: on the frame it was read, or the first one after where the row lines
         # up (it may not for a frame or two, while the row moves after a relic was sold).
         if last is not None and last is not self.stored and selected is not None and places is not None:
@@ -116,6 +129,7 @@ class LiveReader:
                       panel=to_pixels(self.layout.effects, image), frame=to_pixels(self.layout.frame, image),
                       glow=border_brightness(image, tiles))
         scene.places = places or []
+        scene.batch = self.row.batch
         scene.more_right = more_to_the_right(image, tiles)
         scene.memory = [(r.name, r.label, r.effects) for r in self.row.relics]
         if last is not None:  # what was read from the effects area
@@ -141,9 +155,14 @@ class LiveReader:
         now = time.monotonic()
         if self.gone_since is None:
             self.gone_since = now
-        elif now - self.gone_since >= FORGET_AFTER:
-            self.row.forget()
-            self.previous = self.read = self.read_from = self.selected = self.stored = None
+        elif now - self.gone_since >= FORGET_AFTER and (self.row.relics or self.read is not None):
+            self._start_over()
+
+    def _start_over(self) -> None:
+        """A new row of relics: forget the old one, and what was read from it."""
+        self.row.forget()
+        self.previous = self.read = self.read_from = self.selected = self.stored = None
+        self.unplaced_since = None
 
     def _panel_thumbnail(self, image: np.ndarray) -> np.ndarray:
         x, y, w, h = to_pixels(self.layout.effects, image)

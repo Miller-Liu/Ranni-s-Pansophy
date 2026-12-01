@@ -53,6 +53,7 @@ class Scene:
     read_at: float = 0.0  # live mode: when the effects shown were read (time.monotonic), 0 if nothing was
     steady: bool = False  # live mode: the effects area looks the same as when it was read
     more_right: bool = False  # live mode: the row's ">" arrow shows (more relics to the right)
+    batch: int = 0  # live mode: which row of relics this is (goes up each time a new popup's row starts)
     auto: tuple[str, str] | None = None  # auto mode: its state (judge, moving, selling, done, stopped) and status line
 
 

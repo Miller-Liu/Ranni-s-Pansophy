@@ -144,10 +144,12 @@ class RowMemory:
     def __init__(self) -> None:
         self.relics: list[Relic] = []
         self.start = 0  # where the first visible tile was in the row on the last frame
+        self.batch = 0  # counts the rows: goes up by one each time it starts over
 
     def forget(self) -> None:
         """A new batch of relics: drop everything."""
         self.relics, self.start = [], 0
+        self.batch += 1
 
     def place(self, looks: list[np.ndarray]) -> list[int] | None:
         """

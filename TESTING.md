@@ -80,8 +80,11 @@ presses right, until the last relic (the last tile, with no ">" arrow past it). 
    (`auto: #3 Grand Scene ... · score 5 < 8 -> would sell`). Check the verdicts match what you'd do.
 4. Then for real: `uv run ranni run --auto 8 --ui qt`.
 
-It stops by itself (red banner, and a line in the console) when: a key didn't change anything within 3 s, the popup
-closed, it lost track of the row, or the game isn't the active window (keys are only sent to nightreign.exe; if the
+After the last relic of a row it waits: dismiss the popup and open the next batch, and it goes through that row too
+(every new popup is a new row; counts add up). Closing the popup between relics just pauses it.
+
+It stops for good (red banner, and a line in the console) when: a key didn't change anything within 3 s, the popup
+closed or the row changed while it was waiting for the game to react to a key, or the game isn't the active window (keys are only sent to nightreign.exe; if the
 banner names the game's program as something else, tell me its name). **Ctrl+Alt+Space** stops it any time. Relics
 whose effects didn't fully match ("unsure") are always kept, never sold. Don't press keys yourself while it runs.
 
