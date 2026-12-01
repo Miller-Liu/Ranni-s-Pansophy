@@ -54,6 +54,8 @@ class LiveReader:
         both, to see which reads better (debug)."""
         self.ocr = ocr
         self.compare = compare
+        self.reads = 0  # OCR reads so far
+        self.prepared: np.ndarray | None = None  # the last image given to OCR in self.ocr's way (before enlarging)
         self.layout = layout
         self.check = FrameCheck(layout.frame)
         self.engine = engine
@@ -111,11 +113,12 @@ class LiveReader:
 
         timings["total"] = sum(timings.values())
         h, w = image.shape[:2]
-        effects, score, lines, deep, bullets = ((last.effects, last.score, last.lines, last.deep, last.bullets) if last
-                                                else ([], None, [], None, []))
-        return Scene((w, h), tiles, selected, None, effects, score, labels, lines, timings,
-                     panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles), deep=deep,
-                     bullets=bullets)
+        scene = Scene((w, h), tiles, selected, None, [], None, labels, [], timings,
+                      panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles))
+        if last is not None:  # what was read from the effects area
+            scene.effects, scene.score, scene.lines, scene.deep = last.effects, last.score, last.lines, last.deep
+            scene.bullets, scene.ocr_image, scene.read_id = last.bullets, last.ocr_image, last.read_id
+        return scene
 
     def _selected(self, image: np.ndarray, tiles: list[Box]) -> int | None:
         """
@@ -156,8 +159,9 @@ class LiveReader:
         bullets = [line.box is not None and has_bullet(image, line.box) for line in lines]
         effects, deep = find_relic_effects(lines, self.manager, bullets)
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
+        self.reads += 1
         return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None,
-                     bullets=bullets)
+                     bullets=bullets, ocr_image=self.prepared, read_id=self.reads)
 
     def _ocr(self, image: np.ndarray, mode: str) -> list[OcrLine]:
         """The lines of text in the effects area, in screen pixels, pieces of one row joined (screen/layout.py)."""
@@ -167,6 +171,8 @@ class LiveReader:
         x0, y0, bw, bh = to_pixels(self.layout.effects, image)
         part = image[y0:y0 + bh, x0:x0 + bw]
         prepared = white_text(part, h) if mode == "white" else cv2.cvtColor(part, cv2.COLOR_BGR2GRAY)
+        if mode == self.ocr:
+            self.prepared = prepared
         f = max(1.0, OCR_SCREEN_HEIGHT / h)
         if f > 1.0:
             prepared = cv2.resize(prepared, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)

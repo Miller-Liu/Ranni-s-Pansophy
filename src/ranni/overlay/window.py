@@ -12,11 +12,12 @@ Tk is not thread-safe: only call TkOverlay from the thread that created it.
 
 from __future__ import annotations
 
+import base64
 import ctypes
 from collections.abc import Callable
 from ctypes import wintypes
 
-from ranni.overlay.view import GOLD, Chip, Element, Outline
+from ranni.overlay.view import GOLD, Chip, Element, Outline, Picture
 from ranni.overlay.win32 import make_dpi_aware, make_overlay
 
 TRANSPARENT = "#010101"  # this exact color becomes see-through
@@ -47,6 +48,7 @@ class TkOverlay:
         user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
         self.hidden_from_capture = make_overlay(user32.GetAncestor(self.root.winfo_id(), GA_ROOT))
         self._shown: list[Element] = []
+        self._photos: list[object] = []  # Tk images on the canvas (Tk drops an image nobody holds on to)
 
     def size(self) -> tuple[int, int]:
         return self.width, self.height
@@ -56,6 +58,10 @@ class TkOverlay:
             return
         self._shown = list(elements)
         self.canvas.delete("all")
+        self._photos = []
+        for element in elements:  # pictures at the bottom
+            if isinstance(element, Picture):
+                self._picture(element)
         for element in elements:  # outlines under chips
             if isinstance(element, Outline):
                 x, y, w, h = element.box
@@ -66,6 +72,17 @@ class TkOverlay:
         for element in elements:
             if isinstance(element, Chip):
                 self._chip(element)
+
+    def _picture(self, picture: Picture) -> None:
+        import tkinter as tk
+
+        h, w = picture.pixels.shape[:2]
+        pgm = f"P5 {w} {h} 255 ".encode() + picture.pixels.astype("uint8").tobytes()  # Tk reads PGM images
+        photo = tk.PhotoImage(data=base64.b64encode(pgm), format="PPM")
+        self._photos.append(photo)
+        x = picture.x - (w if "e" in picture.anchor else 0)
+        y = picture.y - (h if "s" in picture.anchor else 0)
+        self.canvas.create_image(x, y, image=photo, anchor="nw")
 
     def _chip(self, chip: Chip) -> None:
         text = chip.text + (f"\n{chip.note}" if chip.note else "")

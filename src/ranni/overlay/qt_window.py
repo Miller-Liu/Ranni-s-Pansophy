@@ -29,7 +29,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
-from ranni.overlay.view import GOLD, MUTED, Chip, Element, Outline
+from ranni.overlay.view import GOLD, MUTED, Chip, Element, Outline, Picture
 
 APPEAR = 0.18  # seconds to fade in
 LEAVE = 0.16  # seconds to fade out
@@ -41,7 +41,7 @@ SERIF = ["Palatino Linotype", "Book Antiqua", "Georgia", "Times New Roman"]  # t
 PLATE = QColor(14, 16, 22, 215)  # the chips' dark plate
 SHADOW = QColor(0, 0, 0, 80)
 
-Geometry = tuple[float, ...]  # a chip's (x, y) or an outline's (x, y, w, h)
+Geometry = tuple[float, ...]  # a chip's or picture's (x, y), or an outline's (x, y, w, h)
 
 
 def _ease(t: float) -> float:
@@ -56,7 +56,7 @@ def _since(opacity: float) -> float:
 
 
 def _geometry(element: Element) -> Geometry:
-    return (element.x, element.y) if isinstance(element, Chip) else tuple(float(v) for v in element.box)
+    return tuple(float(v) for v in element.box) if isinstance(element, Outline) else (element.x, element.y)
 
 
 @dataclass
@@ -105,6 +105,7 @@ class Stage:
     def __init__(self) -> None:
         self.items: dict[str, _Item] = {}
         self._layouts: dict[tuple[str, str, int, float], _ChipLayout] = {}
+        self._images: dict[str, tuple[int, QImage]] = {}  # picture id -> (version, its image)
 
     # ---- changing what is shown ----
 
@@ -157,12 +158,18 @@ class Stage:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         items = list(self.items.values())
-        for item in [i for i in items if isinstance(i.element, Outline)] + [i for i in items if isinstance(i.element, Chip)]:
+        order = [Picture, Outline, Chip]  # pictures at the bottom, chips on top
+        for item in sorted(items, key=lambda i: order.index(type(i.element))):
             opacity = item.opacity(now)
             if opacity <= 0.01:
                 continue
             element = item.element
-            if isinstance(element, Outline):
+            if isinstance(element, Picture):
+                x, y = item.geometry(now)
+                painter.setOpacity(opacity)
+                painter.drawImage(self._picture_rect(element, x, y).topLeft(), self._image(element))
+                painter.setOpacity(1.0)
+            elif isinstance(element, Outline):
                 self._paint_outline(painter, element, item.geometry(now), opacity)
             else:
                 x, y = item.geometry(now)
@@ -178,6 +185,8 @@ class Stage:
             if isinstance(element, Chip):
                 rect = self._chip_rect(element, spot[0], spot[1])
                 rect = rect.adjusted(-4, -4, 4, RISE * element.size + 6)
+            elif isinstance(element, Picture):
+                rect = self._picture_rect(element, spot[0], spot[1]).adjusted(-2, -2, 2, 2)
             else:
                 x, y, w, h = spot
                 m = element.width + 10
@@ -187,6 +196,23 @@ class Stage:
         for rect in rects[1:]:
             out = out.united(rect)
         return out
+
+    @staticmethod
+    def _picture_rect(picture: Picture, x: float, y: float) -> QRectF:
+        h, w = picture.pixels.shape[:2]
+        fx = 1.0 if "e" in picture.anchor else 0.0
+        fy = 1.0 if "s" in picture.anchor else 0.0
+        return QRectF(x - fx * w, y - fy * h, w, h)
+
+    def _image(self, picture: Picture) -> QImage:
+        """The picture as a QImage, made once per version."""
+        cached = self._images.get(picture.id)
+        if cached is None or cached[0] != picture.version:
+            pixels = np.ascontiguousarray(picture.pixels, dtype=np.uint8)
+            h, w = pixels.shape[:2]
+            image = QImage(pixels.data, w, h, w, QImage.Format.Format_Grayscale8).copy()  # copy: own the pixels
+            cached = self._images[picture.id] = (picture.version, image)
+        return cached[1]
 
     def _paint_outline(self, painter: QPainter, outline: Outline, geometry: Geometry, opacity: float) -> None:
         x, y, w, h = geometry
