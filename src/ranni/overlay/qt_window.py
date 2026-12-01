@@ -104,7 +104,7 @@ class _ChipLayout:
 class Stage:
     def __init__(self) -> None:
         self.items: dict[str, _Item] = {}
-        self._layouts: dict[tuple[str, str, int], _ChipLayout] = {}
+        self._layouts: dict[tuple[str, str, int, float], _ChipLayout] = {}
 
     # ---- changing what is shown ----
 
@@ -240,7 +240,7 @@ class Stage:
         return QRectF(x - fx * w, y - fy * h, w, h)
 
     def _layout(self, chip: Chip) -> _ChipLayout:
-        key = (chip.text, chip.note, chip.size)
+        key = (chip.text, chip.note, chip.size, chip.note_size)
         layout = self._layouts.get(key)
         if layout is None:
             main = QFontMetricsF(_font(chip.size, bold=True))
@@ -357,7 +357,7 @@ def _distance(a: Geometry, b: Geometry) -> float:
 
 
 def _note_size(chip: Chip) -> int:
-    return max(9, round(chip.size * 0.58))
+    return max(9, round(chip.size * chip.note_size))
 
 
 def _color(color: str | QColor, alpha: float) -> QColor:

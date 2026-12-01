@@ -42,8 +42,14 @@ class BuildsError(ValueError):
 class Score:
     total: float | None  # the best build's total; None if every build is ruled out (or there are no builds)
     build: str | None  # that build, e.g. "Duchess: Favorite Build"
-    points: dict[str, float] = field(default_factory=dict)  # each effect's (official text's) points in that build
+    # Each effect's points in that build, in the order the effects were given to score(). By position, not by text:
+    # a relic can have the same effect twice, and each counts.
+    points: list[float] = field(default_factory=list)
     ruled_out_by: list[str] = field(default_factory=list)  # the builds with a curse they don't list
+
+    def points_of(self, index: int) -> float | None:
+        """The points of the index-th effect, or None if no build could take the relic."""
+        return self.points[index] if index < len(self.points) else None
 
 
 class Build:
@@ -132,12 +138,12 @@ class Scorer:
         """The score of a relic with these effects and curses: the best build's total."""
         best = Score(total=None, build=None)
         for build in self.builds:
-            points = {e.official_text: build.effect_points(e) for e in effects}
-            if any(p is None for p in points.values()):
+            points = [build.effect_points(e) for e in effects]
+            listed = [p for p in points if p is not None]
+            if len(listed) < len(points):  # a curse this build doesn't list
                 best.ruled_out_by.append(str(build))
                 continue
-            listed = {text: p for text, p in points.items() if p is not None}
-            total = sum(listed.values())
+            total = sum(listed)
             if best.total is None or total > best.total:
                 best.total, best.build, best.points = total, str(build), listed
         return best

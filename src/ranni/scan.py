@@ -27,6 +27,7 @@ from ranni.screen.tracking import TileMemory
 class FoundEffect:
     match: Match  # which effect, its official text, description
     box: Box | None  # where it is on screen (both lines for a wrapped effect)
+    lines: tuple[int, ...] = ()  # which OCR lines it was read from (two for a wrapped effect)
 
 
 @dataclass
@@ -102,13 +103,13 @@ def _find_effects(lines: list[OcrLine], manager: EffectManager, deep: bool | Non
             continue
         match = manager.match(line.text, deep)
         if match is not None:
-            found.append(FoundEffect(match, line.box))
+            found.append(FoundEffect(match, line.box, (i,)))
             continue
         j = line_below(lines, i)
         if j is not None and j not in used:
             match = manager.match(f"{line.text} {lines[j].text}", deep)
             if match is not None:
-                found.append(FoundEffect(match, union(line.box, lines[j].box)))
+                found.append(FoundEffect(match, union(line.box, lines[j].box), (i, j)))
                 used.add(j)
     return found
 

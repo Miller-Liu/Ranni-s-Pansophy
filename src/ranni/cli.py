@@ -3,7 +3,7 @@
     ranni scan <image> [--debug]     one screenshot: tiles, selected relic, effects, score
     ranni setup small_jar            draw where things are on that screen, live over the game (Windows)
     ranni test                       runs over the game, pops up only while a set-up screen is detected (Windows)
-    ranni run [--ui qt]              live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
+    ranni run [--ui qt] [--debug]    live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
 """
 
 from __future__ import annotations
@@ -45,7 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
     p.add_argument("--interval", type=float, default=0.1, help="seconds between looks at the screen while live")
     p.add_argument("--ui", choices=UIS, default="tk", help="overlay window: tk (plain) or qt (smooth, animated)")
-    p.add_argument("--text-boxes", action="store_true", help="outline every line of text OCR found (debugging)")
+    p.add_argument("--text-boxes", action="store_true", help="outline every line of text OCR found")
+    p.add_argument("--debug", action="store_true",
+                   help="show how Ranni got its answer (layout, relics, OCR lines, matches, points) and print each read")
 
     args = parser.parse_args(argv)
     if args.cmd == "setup":
@@ -77,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         layout = LayoutFile(args.layout).screens.get("small_jar")
         if layout is None:
             raise SystemExit(f"No Small Jar layout in {args.layout} yet: run `ranni setup small_jar` first")
-        run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui)
+        run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui, args.debug)
         return 0
     return _scan_file(args, manager, scorer)
 
@@ -104,8 +106,8 @@ def _scan_file(args: argparse.Namespace, manager: EffectManager, scorer: Scorer 
         for line in scene.lines:
             print(f"  {line.text}")
         print(f"\neffects recognized ({len(scene.effects)}):")
-        for e in scene.effects:
-            pts = scene.score.points.get(e.match.official_text) if scene.score else None
+        for i, e in enumerate(scene.effects):
+            pts = scene.score.points_of(i) if scene.score else None
             print(f"  {e.match.official_text}  ({e.match.kind})" + (f"   {pts:+g}" if pts is not None else ""))
         if scene.score is not None:
             print(f"\n{summary(scene.score)}")

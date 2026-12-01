@@ -37,6 +37,7 @@ uv run ranni scan "samples\End Screen #1.jpg" --debug   # one screenshot: tiles,
 uv run ranni setup small_jar                            # once: draw the Small Jar layout over the game
 uv run ranni run                                        # live overlay (Ctrl+Alt+Space on/off)
 uv run ranni run --ui qt                                # the same, with the smoother animated overlay
+uv run ranni run --debug                                # also show (and print) every OCR line, its match and points
 ```
 
 `--debug` saves `debug\<image name>\scene.png` with everything drawn on it.

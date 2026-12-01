@@ -31,11 +31,11 @@ def draw_scene(image: np.ndarray, scene: Scene) -> np.ndarray:
             cv2.rectangle(out, (x, y), (x + w, y + h), BLUE, 1)
 
     if scene.score is not None:
-        for e in scene.effects:
+        for i, e in enumerate(scene.effects):
             if e.box is None:
                 continue
             x, y, w, h = e.box
-            pts = scene.score.points.get(e.match.official_text)
+            pts = scene.score.points_of(i)
             text = f"{pts:+g}" if pts is not None else "ruled out"
             _badge(out, text, (x + w + round(10 * s), y), 0.7 * s, GREEN if pts else WHITE)
         anchor = scene.details_icon or (scene.effects[0].box if scene.effects else None)

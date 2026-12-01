@@ -13,8 +13,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ranni.relics.builds import Score
-from ranni.scan import Scene, score_text
+from ranni.scan import Scene, score_text, summary
 from ranni.screen import Box
+from ranni.screen.regions import FractionBox, ScreenLayout
 
 # Colors, picked to sit well next to the game's menus: dark plates, muted gold, soft red.
 GOLD = "#e3c27a"  # good scores, the selected relic
@@ -38,6 +39,7 @@ class Chip:
     color: str
     anchor: str = "nw"  # which point of the chip sits at (x, y): nw, n, ne, w, center, e, sw, s, se
     note: str = ""  # an optional second line in smaller, muted text
+    note_size: float = 0.58  # the note's text height, as a part of size
     plate: bool = True  # draw the dark plate behind it
     border: bool = False  # a thin gold border around the plate
     quiet: bool = False  # text changes swap instantly (for text that changes every frame, like timings)
@@ -82,7 +84,7 @@ def live_view(scene: Scene, status: str, show_text_boxes: bool = False) -> list[
             if effect.box is None:
                 continue
             x, y, w, h = effect.box
-            points = scene.score.points.get(effect.match.official_text)
+            points = scene.score.points_of(i)
             text = "ruled out" if points is None else f"{points:+g}" if points else "0"
             elements.append(Chip(f"effect-{i}", x + w + round(14 * s), y + h // 2, text, round(16 * s),
                                  _points_color(points), anchor="w"))
@@ -114,6 +116,93 @@ def detection_view(size: tuple[int, int], title: str, boxes: list[tuple[str, Box
         elements.append(Outline(f"box-{name}", (x, y, w, h), color, max(2, round(2 * s))))
         elements.append(Chip(f"tag-{name}", x, y - round(4 * s), name, round(12 * s), color, anchor="sw"))
     return elements
+
+
+def layout_outlines(size: tuple[int, int], layout: ScreenLayout) -> list[Element]:
+    """Debug: the layout's boxes, dashed, with their names."""
+    s = size[1] / 1080
+    elements: list[Element] = []
+    for name, box, color in (("frame", layout.frame, BLUE), ("relics", layout.relics, GREEN),
+                             ("effects", layout.effects, YELLOW)):
+        x, y, w, h = _pixels(box, size)
+        elements.append(Outline(f"layout-{name}", (x, y, w, h), color, 1, dashed=True))
+        elements.append(Chip(f"layout-tag-{name}", x, y - round(3 * s), name, round(11 * s), color, anchor="sw",
+                             plate=False))
+    return elements
+
+
+def debug_view(scene: Scene, layout: ScreenLayout) -> list[Element]:
+    """
+    Debug (`ranni run --debug`): how Ranni got to its answer. The layout boxes, every relic found, every line OCR read
+    (green: part of an effect, red: matched nothing) with its number, and a panel in the top-right corner listing each
+    line: what OCR read, the effect it was matched to, and its points.
+    """
+    s = scene.size[1] / 1080
+    elements = layout_outlines(scene.size, layout)
+    for i, box in enumerate(scene.tiles):
+        elements.append(Outline(f"dbg-tile-{i}", box, MUTED, 1))
+
+    rows = debug_rows(scene)
+    for i, (line, (_, _, color)) in enumerate(zip(scene.lines, rows)):
+        if line.box is None:
+            continue
+        x, y, w, h = line.box
+        elements.append(Outline(f"dbg-line-{i}", (x, y, w, h), color, 1))
+        elements.append(Chip(f"dbg-num-{i}", x - round(4 * s), y + h // 2, str(i + 1), round(11 * s), color,
+                             anchor="e"))
+
+    right, top = scene.size[0] - round(16 * s), round(16 * s)
+    elements.append(Chip("dbg-head", right, top, debug_header(scene), round(14 * s), TEXT, anchor="ne", border=True))
+    for i, (read, result, color) in enumerate(rows):
+        elements.append(Chip(f"dbg-row-{i}", right, top + round((36 + 44 * i) * s), f"{i + 1}   {read}",
+                             round(14 * s), color, anchor="ne", note=result, note_size=0.85))
+    return elements
+
+
+def debug_header(scene: Scene) -> str:
+    if not scene.lines:
+        return "Effects not read yet (waiting for the panel to settle)"
+    deep = any(e.match.kind != "normal" for e in scene.effects)
+    result = summary(scene.score) if scene.score is not None else "not scored"
+    return (f"OCR: {len(scene.lines)} lines -> {len(scene.effects)} effects   ·   "
+            f"{'deep' if deep else 'normal'} relic   ·   {result}")
+
+
+def debug_rows(scene: Scene) -> list[tuple[str, str, str]]:
+    """One row per OCR line: what OCR read, what became of it (effect, kind, points), and a color for it."""
+    owner = {line: k for k, effect in enumerate(scene.effects) for line in effect.lines}
+    rows: list[tuple[str, str, str]] = []
+    for i, line in enumerate(scene.lines):
+        k = owner.get(i)
+        if k is None:
+            rows.append((line.text, "matched no effect", RED))
+            continue
+        effect = scene.effects[k]
+        if effect.lines[0] != i:
+            rows.append((line.text, f"the rest of line {effect.lines[0] + 1} (a wrapped effect)", GREEN))
+            continue
+        if scene.score is None:
+            points = "not scored"
+        else:
+            value = scene.score.points_of(k)
+            points = "ruled out" if value is None else f"{value:+g}" if value else "0"
+        rows.append((line.text, f"-> {effect.match.official_text}   [{effect.match.kind}]   {points}", GREEN))
+    return rows
+
+
+def debug_report(scene: Scene) -> str:
+    """The same as the debug panel, for the console."""
+    lines = [f"--- {debug_header(scene)}"]
+    for i, (read, result, _) in enumerate(debug_rows(scene)):
+        lines.append(f"  {i + 1:>2}  {read!r}\n        {result}")
+    return "\n".join(lines)
+
+
+def _pixels(box: FractionBox, size: tuple[int, int]) -> Box:
+    """A layout box (fractions of the screen) in pixels of a screen this size, like regions.to_pixels."""
+    width, height = size
+    x, y, w, h = box
+    return round(x * width), round(y * height), max(1, round(w * width)), max(1, round(h * height))
 
 
 def _summary(score: Score) -> tuple[str, str, str]:

@@ -23,7 +23,7 @@ from ranni.relics.manager import EffectManager
 from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, VK_SPACE, Hotkeys
 from ranni.screen.ocr import default_engine
 from ranni.overlay import open_overlay
-from ranni.overlay.view import live_view, status_chip
+from ranni.overlay.view import debug_report, debug_view, layout_outlines, live_view, status_chip
 from ranni.reader import LiveReader
 from ranni.scan import Scene
 from ranni.relics.builds import Scorer
@@ -33,7 +33,8 @@ WAITING = "Ranni  ·  waiting for Small Jar Bazaar"
 
 
 def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str = "auto",
-        interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk") -> None:
+        interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk", debug: bool = False) -> None:
+    """debug: also show how Ranni got there (overlay/view.py debug_view), and print every read to the console."""
     overlay = open_overlay(ui)  # before any capture: it makes the process see real pixels
     if not overlay.hidden_from_capture:
         print("warning: this Windows version can't hide the overlay from capture; "
@@ -50,7 +51,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     hotkeys.start()
     for error in hotkeys.errors:
         print("warning:", error)
-    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop, results),
+    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop, results, debug),
                                daemon=True, name="scanner")
     scanner.start()
     signal.signal(signal.SIGINT, lambda *_: events.put("quit"))  # Ctrl+C in the console
@@ -74,7 +75,10 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
             latest = results.get()
         if latest is not None and live.is_set():
             if isinstance(latest, str):
-                overlay.draw([status_chip(overlay.size(), latest)])
+                size = overlay.size()
+                overlay.draw([status_chip(size, latest)] + (layout_outlines(size, layout) if debug else []))
+            elif debug:
+                overlay.draw(live_view(latest, _status(latest.timings)) + debug_view(latest, layout))
             else:
                 overlay.draw(live_view(latest, _status(latest.timings), show_text_boxes))
         overlay.after(50 if live.is_set() else 200, tick)
@@ -99,7 +103,7 @@ def _status(timings: dict[str, float]) -> str:
 
 def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str,
                interval: float, live: threading.Event, stop: threading.Event,
-               results: queue.Queue[Scene | str]) -> None:
+               results: queue.Queue[Scene | str], debug: bool) -> None:
     capture = engine = reader = None
     try:
         while not stop.is_set():
@@ -124,6 +128,8 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
                 else:
                     scene.timings = {"capture": (grabbed - started) * 1000, **scene.timings}
                     results.put(scene)
+                    if debug and "read" in scene.timings:  # a new read of the effects area
+                        print(debug_report(scene), flush=True)
             except Exception as error:
                 traceback.print_exc()
                 results.put(f"Ranni error: {error}  (details in the console)")

@@ -59,7 +59,7 @@ src/ranni/
     pattern.py             EffectPattern: every regex detail
     builds.py              Scorer (loads builds.json, checks every entry against the right file and section), Build (one character's build), Score
   overlay/               SHOWING: what the user sees and presses
-    view.py                WHAT to show: Chip / Outline elements with stable ids (live_view, detection_view, status_chip)
+    view.py                WHAT to show: Chip / Outline elements with stable ids (live_view, detection_view, status_chip; debug_view / debug_report for `ranni run --debug`: layout, relics, each OCR line -> effect [kind] -> points)
     qt_window.py           Qt overlay (--ui qt): per-pixel alpha, Stage animates by id (fade/rise in, fade out, glide)   Windows
     window.py              Tk overlay (--ui tk, default for now): the same elements, plainly     Windows
     win32.py               make_dpi_aware, make_overlay (click-through, no focus, hidden from capture)   Windows
