@@ -288,7 +288,7 @@
 			"name": "Improved throwable damage",
 			"pattern": "Improved (?P<item>Throwing Pot Damage|Throwing Knife Damage|Throwing Stone Damage|Perfuming Arts)",
 			"stackable": true,
-			"description": "Increases @item damage by 1.15x"
+			"description": "Increases @item by 1.15x"
 		},
 		{
 			"name": "Improved sorcery school",
@@ -430,8 +430,8 @@
 			"note": "Regen stays even after you go above 20% HP"
 		},
 		{
-			"name": "Art gauge fills moderately upon critical hit",
-			"pattern": "Art gauge fills moderately upon critical hit",
+			"name": "Critical hits fill more of the art gauge",
+			"pattern": "Critical hits fill more of the Art gauge",
 			"stackable": false,
 			"description": "Increases Ultimate Art Gauge by 5"
 		},
