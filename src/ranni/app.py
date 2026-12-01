@@ -8,6 +8,8 @@ Threads:
   scanner   while live: capture -> LiveReader (reader.py) -> hand the result to the overlay, ~10 times a second.
             While the Small Jar popup isn't showing, only the cheap check runs and a small "waiting" line shows.
             While not live it does nothing at all (not even the check), so Ranni costs the game nothing.
+            With --auto, each time live is turned on a new AutoPilot (autopilot.py) goes through the row from the
+            selected relic, pressing keys from this thread; turning live off stops it.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, VK_SPACE, Hotkey
 from ranni.screen.ocr import default_engine
 from ranni.overlay import open_overlay
 from ranni.overlay.view import debug_report, debug_view, live_view, status_chip
+from ranni.autopilot import AutoPilot
 from ranni.reader import LiveReader
 from ranni.scan import Scene
 from ranni.relics.builds import Scorer
@@ -33,8 +36,13 @@ WAITING = "Ranni  ·  waiting for Small Jar Bazaar"
 
 
 def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str = "auto",
-        interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk", debug: bool = False) -> None:
-    """debug: also show how Ranni got there (overlay/view.py debug_view), and print every read to the console."""
+        interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk", debug: bool = False,
+        sell_below: float | None = None, dry_run: bool = False) -> None:
+    """
+    debug: also show how Ranni got there (overlay/view.py debug_view), and print every read to the console.
+    sell_below: auto mode: sell relics scoring below this, keep the rest, until the last relic (autopilot.py).
+    dry_run: auto mode presses right only, never sells.
+    """
     overlay = open_overlay(ui)  # before any capture: it makes the process see real pixels
     if not overlay.hidden_from_capture:
         print("warning: this Windows version can't hide the overlay from capture; "
@@ -43,6 +51,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     events: queue.Queue[str] = queue.Queue()
     results: queue.Queue[Scene | str] = queue.Queue()  # a finished scan, or an error message
     live, stop = threading.Event(), threading.Event()
+    session = [0]  # counts how many times live was turned on: a new auto mode run each time
 
     hotkeys = Hotkeys([
         (MOD_CONTROL | MOD_ALT, VK_SPACE, lambda: events.put("toggle")),
@@ -51,8 +60,9 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     hotkeys.start()
     for error in hotkeys.errors:
         print("warning:", error)
-    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop, results, debug),
-                               daemon=True, name="scanner")
+    auto = (sell_below, dry_run, session) if sell_below is not None else None
+    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop,
+                                                        results, debug, auto), daemon=True, name="scanner")
     scanner.start()
     signal.signal(signal.SIGINT, lambda *_: events.put("quit"))  # Ctrl+C in the console
 
@@ -67,6 +77,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
                 overlay.draw([])
                 print("live: off")
             else:
+                session[0] += 1
                 live.set()
                 overlay.draw([status_chip(overlay.size(), "Ranni  ·  starting...")])
                 print("live: on")
@@ -83,6 +94,10 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
         overlay.after(50 if live.is_set() else 200, tick)
 
     print("Ranni is running.  Ctrl+Alt+Space: live overlay on/off   Ctrl+Alt+End (or Ctrl+C): quit")
+    if sell_below is not None:
+        what = "only presses right (dry run)" if dry_run else f"SELLS relics scoring below {sell_below:g} (presses 3)"
+        print(f"AUTO MODE: once live, Ranni {what} and goes right until the last relic.\n"
+              "  Start with the game in front and the first relic to check selected. Ctrl+Alt+Space stops it.")
     overlay.after(50, tick)
     try:
         overlay.run()
@@ -105,8 +120,12 @@ def _status(timings: dict[str, float], detailed: bool) -> str:
 
 def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str,
                interval: float, live: threading.Event, stop: threading.Event,
-               results: queue.Queue[Scene | str], debug: bool) -> None:
+               results: queue.Queue[Scene | str], debug: bool,
+               auto: tuple[float, bool, list[int]] | None) -> None:
     capture = engine = reader = None
+    pilot: AutoPilot | None = None
+    pilot_session = 0
+    logged = 0  # how many of the pilot's log lines were printed
     try:
         while not stop.is_set():
             if not live.wait(timeout=0.5) or stop.is_set():
@@ -122,13 +141,23 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
                         print(f"OCR unavailable ({error}); showing relics only")
                     reader = LiveReader(layout, engine, manager, scorer)
                 assert reader is not None
+                if auto is not None and auto[2][0] != pilot_session:  # live was turned on (again): a new run
+                    pilot_session, logged = auto[2][0], 0
+                    pilot = _new_pilot(auto[0], auto[1], reader)
                 frame = capture.grab()
                 grabbed = time.perf_counter()
                 scene = reader.look(frame)
+                if pilot is not None:
+                    pilot.step(scene, time.monotonic())
+                    for line in pilot.log[logged:]:
+                        print(f"auto: {line}", flush=True)
+                    logged = len(pilot.log)
                 if scene is None:
-                    results.put(WAITING)
+                    results.put(WAITING + (f"  ·  {pilot.status()}" if pilot is not None else ""))
                 else:
                     scene.timings = {"capture": (grabbed - started) * 1000, **scene.timings}
+                    if pilot is not None:
+                        scene.auto = (pilot.state, pilot.status())
                     results.put(scene)
                     if debug and "read" in scene.timings:  # a new read of the effects area
                         print(debug_report(scene), flush=True)
@@ -140,3 +169,9 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
     finally:
         if capture is not None:
             capture.close()
+
+
+def _new_pilot(sell_below: float, dry_run: bool, reader: LiveReader) -> AutoPilot:
+    from ranni import keys
+
+    return AutoPilot(sell_below, keys.press, reader.row.remove, dry_run)

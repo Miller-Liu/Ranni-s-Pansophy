@@ -195,3 +195,26 @@ def border_brightness(image: np.ndarray, boxes: list[Box]) -> list[float]:
         inner = region[y + t - y0:y + h - t - y0, x + t - x0:x + w - t - x0]
         out.append(float((region.sum() - inner.sum()) / max(1, region.size - inner.size)))
     return out
+
+
+# The ">" arrow right of the row shows there are more relics to scroll to. It's thin white strokes on the dark panel:
+# in the strip just past the last tile (between ARROW_FROM and ARROW_TO of a tile's width), around the tiles' middle
+# height, a few percent of the pixels are white (~3% on the samples), and none are without it.
+ARROW_FROM, ARROW_TO = 0.05, 0.45
+ARROW_WHITE = 150  # brightness (0-255) of the arrow's strokes...
+ARROW_GREY = 60  # ...which are white or light grey: saturation below this
+ARROW_PIXELS = 0.005  # part of the strip that must be white
+
+
+def more_to_the_right(image: np.ndarray, tiles: list[Box]) -> bool:
+    """Whether the row's ">" arrow shows past its last tile (there are more relics to the right)."""
+    if not tiles:
+        return False
+    x, y, w, h = max(tiles, key=lambda t: t[0])
+    x0, x1 = x + w + round(ARROW_FROM * w), min(image.shape[1], x + w + round(ARROW_TO * w))
+    strip = image[y + h // 4:y + 3 * h // 4, x0:x1]
+    if strip.size == 0:
+        return False
+    hsv = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)
+    white = (hsv[:, :, 2] > ARROW_WHITE) & (hsv[:, :, 1] < ARROW_GREY)
+    return float(white.mean()) > ARROW_PIXELS

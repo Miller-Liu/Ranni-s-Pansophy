@@ -69,6 +69,24 @@ Clicks should go through the overlay to whatever is underneath.
 4. Take a few screenshots for `samples\` (Win+PrtScn saves PNGs to Pictures\Screenshots),
    especially **Relic Rites**. Real screenshots are the best way to tune detection.
 
+## 3b. Auto mode
+
+Auto mode goes through the Small Jar row by itself: below the score it sells (presses 3), otherwise it keeps and
+presses right, until the last relic (the last tile, with no ">" arrow past it). Sold relics can be undone by resetting.
+
+1. First a dry run (never sells, only presses right): `uv run ranni run --auto 8 --dry-run --ui qt`
+2. Open Small Jar, select the first relic, click the game so it's in front, press **Ctrl+Alt+Space**.
+3. A banner above the popup says what it's doing; the console prints one line per relic
+   (`auto: #3 Grand Scene ... · score 5 < 8 -> would sell`). Check the verdicts match what you'd do.
+4. Then for real: `uv run ranni run --auto 8 --ui qt`.
+
+It stops by itself (red banner, and a line in the console) when: a key didn't change anything within 3 s, the popup
+closed, it lost track of the row, or the game isn't the active window (keys are only sent to nightreign.exe; if the
+banner names the game's program as something else, tell me its name). **Ctrl+Alt+Space** stops it any time. Relics
+whose effects didn't fully match ("unsure") are always kept, never sold. Don't press keys yourself while it runs.
+
+If keys don't do anything in game at all, the game may ignore simulated input: tell me.
+
 ## 4. Your builds
 
 Edit `settings\builds.json`: for each character, each build, how many points each effect is worth.

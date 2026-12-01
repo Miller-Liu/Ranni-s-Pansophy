@@ -4,7 +4,7 @@
 
 **Ranni** is a lightweight background helper for the game *Elden Ring Nightreign* (Windows, Steam). The goal: when the user presses a hotkey on a relic screen, it captures one frame, reads the selected relic's effects, applies the user's keep/sell rules, and shows the verdict as a click-through overlay.
 
-It is a **passive reader**: it never reads or writes game memory and never sends inputs to the game. The user does the actual selling by hand. Keep it that way. The game runs Easy Anti-Cheat, and screen capture plus a hotkey is in the same category as OBS or Discord overlays, while automated input is not.
+By default it is a **passive reader**: it never reads or writes game memory and never sends inputs to the game. The one exception is **auto mode** (`ranni run --auto SCORE`, `src/ranni/autopilot.py` + `src/ranni/keys.py`), which the user asked for and opted into knowing the Easy Anti-Cheat risk: it presses only right arrow (next relic) and 3 (sell) in Small Jar Bazaar, only while nightreign.exe is the active window, and stops on anything unexpected. Don't add other inputs or make it the default. Never read or write game memory.
 
 How the game shows relics: relic **tiles** show icons only; the effects appear only in one **details panel** (relic name + up to 3 effects, each with a small icon in front; wrapped effects are indented; an empty slot shows `-`) for the selected relic. Screens seen so far: Relic Rites (inventory grid), Small Jar Bazaar (purchase popup), End Screen (expedition rewards).
 
@@ -72,6 +72,8 @@ src/ranni/
   scan.py                the pipeline -> Scene; joins screen/ and relics/ (find_effects: OCR lines -> FoundEffect with box)
   reader.py              LiveReader: the per-frame live pipeline for one screen (check -> relics -> OCR when changed -> score -> track)
   app.py                 live mode wiring                                      Windows
+  autopilot.py           auto mode: judge each relic (sell below SCORE / keep / unsure=keep), press, wait for the game; stops on anything odd
+  keys.py                SendInput scan codes (right, 3), only while nightreign.exe is in front   Windows
   cli.py                 `ranni scan <image> [--debug]`, `ranni run`
 interactive.py           type lines, see every matching step and the score (logging at DEBUG shows EffectManager's steps)
 ```

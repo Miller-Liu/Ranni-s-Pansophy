@@ -134,6 +134,12 @@ def live_view(scene: Scene, status: str, show_text_boxes: bool = False) -> list[
     card = memory_card(scene)
     if card is not None:
         elements.append(card)
+    if scene.auto is not None and scene.frame is not None:  # auto mode: what it's doing, centred above the popup
+        state, text = scene.auto
+        x, y, w, _ = scene.frame
+        color = GREEN if state == "done" else RED if state == "stopped" else GOLD
+        elements.append(Chip("auto", x + w // 2, y - round(12 * s), text, round(16 * s), color, anchor="s",
+                             border=True, quiet=True))
 
     if show_text_boxes:
         for i, line in enumerate(scene.lines):

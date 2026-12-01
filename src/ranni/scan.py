@@ -50,6 +50,10 @@ class Scene:
     # right: each relic's name, score label and effects ("" and [] until it was read)
     panel: Box | None = None  # the effects area from layout.json, when known (live mode)
     frame: Box | None = None  # the popup's frame from layout.json, when known (live mode)
+    read_at: float = 0.0  # live mode: when the effects shown were read (time.monotonic), 0 if nothing was
+    steady: bool = False  # live mode: the effects area looks the same as when it was read
+    more_right: bool = False  # live mode: the row's ">" arrow shows (more relics to the right)
+    auto: tuple[str, str] | None = None  # auto mode: its state (judge, moving, selling, done, stopped) and status line
 
 
 def scan(image: np.ndarray, engine: OcrEngine | None, manager: EffectManager, scorer: Scorer | None,

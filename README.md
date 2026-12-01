@@ -1,6 +1,6 @@
 # Ranni
 
-A passive screen-reading helper for *Elden Ring Nightreign* (Windows). Press a hotkey on a relic screen and it reads the selected relic's effects with Windows OCR and shows a score as a click-through overlay. It never reads game memory and never sends input to the game.
+A passive screen-reading helper for *Elden Ring Nightreign* (Windows). Press a hotkey on a relic screen and it reads the selected relic's effects with Windows OCR and shows a score as a click-through overlay. It never reads game memory, and sends no input to the game unless you turn on auto mode (`--auto`), which presses right and 3 (sell) for you.
 
 Status: early. The Windows parts (capture, OCR, hotkeys, overlay) have not been run yet; see [TESTING.md](TESTING.md).
 
@@ -38,6 +38,8 @@ uv run ranni setup small_jar                            # once: draw the Small J
 uv run ranni run                                        # live overlay (Ctrl+Alt+Space on/off)
 uv run ranni run --ui qt                                # the same, with the smoother animated overlay
 uv run ranni run --debug                                # also show (and print) every OCR line, its match and points
+uv run ranni run --auto 8 --dry-run                     # auto mode, trying it out: goes right through the row, never sells
+uv run ranni run --auto 8                               # auto mode: sells relics scoring below 8, keeps the rest
 ```
 
 `--debug` saves `debug\<image name>\scene.png` with everything drawn on it.

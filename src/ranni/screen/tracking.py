@@ -190,6 +190,12 @@ class RowMemory:
         self.start = start
         return [start + j for j in range(k)]
 
+    def remove(self, place: int) -> None:
+        """The relic at this place is gone (sold): the ones to its right move one place left, like in the game."""
+        if 0 <= place < len(self.relics):
+            del self.relics[place]
+            self.start = min(self.start, max(0, len(self.relics) - 1))
+
     def remember(self, place: int, name: str, effects: list[str], label: str) -> None:
         """What was read from the relic at this place in the row (a newer read replaces an older one)."""
         relic = self.relics[place]

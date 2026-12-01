@@ -34,7 +34,7 @@ from ranni.screen.prep import cover_icons
 from ranni.screen.ocr import OcrEngine, OcrLine, read_text
 from ranni.screen.regions import ScreenLayout, to_pixels
 from ranni.screen import Box
-from ranni.screen.tiles import border_brightness, even_out, find_relics_in, find_selected
+from ranni.screen.tiles import border_brightness, even_out, find_relics_in, find_selected, more_to_the_right
 from ranni.screen.tracking import RowMemory, fingerprints
 
 OCR_SCREEN_HEIGHT = 1620  # OCR reads the effects area enlarged as if the screen were this tall (1.5x at 1080p)
@@ -57,6 +57,8 @@ class LiveReader:
         self.previous: np.ndarray | None = None  # the effects area's thumbnail on the last frame
         self.read: tuple[np.ndarray, Scene] | None = None  # the thumbnail of the panel last read, and what was read
         self.read_from: Box | None = None  # the selected tile when it was read
+        self.read_at = 0.0  # when it was read (time.monotonic)
+        self.stored: Scene | None = None  # the last read stored in the row memory
         self.selected: Box | None = None  # the last tile seen selected
         self.gone_since: float | None = None  # when the popup was last seen closing
 
@@ -84,21 +86,24 @@ class LiveReader:
 
         panel = self._panel_thumbnail(image)
         tile = tiles[selected] if selected is not None else None
-        fresh, step = False, "reuse"
+        step = "reuse"
         same_relic = tile is None or self.read_from is None or _same_tile(tile, self.read_from)
         if self.read is not None and _same(panel, self.read[0]) and same_relic:
             last = self.read[1]  # the same panel as last read: reuse it
         elif self.previous is not None and _same(panel, self.previous):
             last = self._read_panel(image)  # changed, and now settled: read it
-            self.read, self.read_from = (panel, last), tile
-            fresh, step = True, "read"
+            self.read, self.read_from, self.read_at = (panel, last), tile, time.monotonic()
+            step = "read"
         else:
             last, step = None, "settle"  # still changing: wait for it to settle
         self.previous = panel
         lap(step)
 
         places = self.row.place(fingerprints(image, tiles))  # where each visible tile is in the remembered row
-        if fresh and last is not None and selected is not None and places is not None:
+        # Store a new read on the selected relic: on the frame it was read, or the first one after where the row lines
+        # up (it may not for a frame or two, while the row moves after a relic was sold).
+        if last is not None and last is not self.stored and selected is not None and places is not None:
+            self.stored = last
             name = last.lines[0].text if last.lines else ""
             label = score_text(last.score) if last.score is not None else ""
             self.row.remember(places[selected], name, [e.match.official_text for e in last.effects], label)
@@ -111,10 +116,12 @@ class LiveReader:
                       panel=to_pixels(self.layout.effects, image), frame=to_pixels(self.layout.frame, image),
                       glow=border_brightness(image, tiles))
         scene.places = places or []
+        scene.more_right = more_to_the_right(image, tiles)
         scene.memory = [(r.name, r.label, r.effects) for r in self.row.relics]
         if last is not None:  # what was read from the effects area
             scene.effects, scene.score, scene.lines, scene.deep = last.effects, last.score, last.lines, last.deep
             scene.bullets = last.bullets
+            scene.read_at, scene.steady = self.read_at, step == "reuse"
         return scene
 
     def _selected(self, image: np.ndarray, tiles: list[Box]) -> int | None:
@@ -136,7 +143,7 @@ class LiveReader:
             self.gone_since = now
         elif now - self.gone_since >= FORGET_AFTER:
             self.row.forget()
-            self.previous = self.read = self.read_from = self.selected = None
+            self.previous = self.read = self.read_from = self.selected = self.stored = None
 
     def _panel_thumbnail(self, image: np.ndarray) -> np.ndarray:
         x, y, w, h = to_pixels(self.layout.effects, image)

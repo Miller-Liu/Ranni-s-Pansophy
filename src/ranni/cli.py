@@ -4,6 +4,7 @@
     ranni setup small_jar            draw where things are on that screen, live over the game (Windows)
     ranni test                       runs over the game, pops up only while a set-up screen is detected (Windows)
     ranni run [--ui qt] [--debug]    live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
+    ranni run --auto 8 [--dry-run]   also go through the row by itself, selling relics scoring below 8
 """
 
 from __future__ import annotations
@@ -46,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--interval", type=float, default=0.1, help="seconds between looks at the screen while live")
     p.add_argument("--ui", choices=UIS, default="tk", help="overlay window: tk (plain) or qt (smooth, animated)")
     p.add_argument("--text-boxes", action="store_true", help="outline every line of text OCR found")
+    p.add_argument("--auto", type=float, metavar="SCORE", dest="sell_below",
+                   help="auto mode: go through the row by itself, selling (3) relics scoring below SCORE "
+                        "and keeping the rest (right), until the last relic")
+    p.add_argument("--dry-run", action="store_true", help="with --auto: never sell, only press right")
     p.add_argument("--debug", action="store_true",
                    help="show how Ranni got its answer (layout, relics, OCR lines, matches, points) and print each read")
 
@@ -79,7 +84,10 @@ def main(argv: list[str] | None = None) -> int:
         layout = LayoutFile(args.layout).screens.get("small_jar")
         if layout is None:
             raise SystemExit(f"No Small Jar layout in {args.layout} yet: run `ranni setup small_jar` first")
-        run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui, args.debug)
+        if args.dry_run and args.sell_below is None:
+            raise SystemExit("--dry-run goes with --auto SCORE")
+        run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui, args.debug,
+            args.sell_below, args.dry_run)
         return 0
     return _scan_file(args, manager, scorer)
 
