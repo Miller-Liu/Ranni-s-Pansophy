@@ -6,6 +6,11 @@ from ranni.screen.ocr import OcrLine
 from ranni.screen import Box
 
 
+WRAP_GAP = 1.5  # the most space between two lines of one effect, as a part of the line's height. OCR's line boxes hug
+# the letters, so the gap between the two lines of a wrapped effect is often about as tall as a line; separate effects
+# (on the Small Jar screen) are ~2 lines apart.
+
+
 def line_below(lines: list[OcrLine], i: int) -> int | None:
     """Index of the line directly below line i (a wrapped continuation), if any."""
     a = lines[i].box
@@ -18,7 +23,7 @@ def line_below(lines: list[OcrLine], i: int) -> int | None:
             continue
         gap = b[1] - (a[1] + a[3])
         overlaps = b[0] < a[0] + a[2] and a[0] < b[0] + b[2]
-        if overlaps and -a[3] / 2 < gap < a[3] and (best_gap is None or gap < best_gap):
+        if overlaps and -a[3] / 2 < gap < WRAP_GAP * a[3] and (best_gap is None or gap < best_gap):
             best, best_gap = j, gap
     return best
 

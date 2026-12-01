@@ -99,11 +99,18 @@ class EffectManager:
     def _match_one(self, text: str, deep: bool) -> Match | None:
         effects = self.effects(deep)
 
+        # OCR sometimes drops spaces and sometimes adds them inside words ("Atta ck"). A pattern allows any number of
+        # spaces between its words, so dropped ones cost nothing, and the line is also tried with every space removed,
+        # so added ones cost nothing either. The line as read is tried first: for a group that takes any text, like
+        # the item in "... in possession at start of expedition", it keeps the item's spaces.
+        squeezed = re.sub(r"\s+", "", text)
+        tries = [text] if squeezed == text else [text, squeezed]
+
         # 1. An exact match.
-        found = next(((e, m) for e in effects if (m := e.pattern.exact(text)) is not None), None)
+        found = next(((e, m) for t in tries for e in effects if (m := e.pattern.exact(t)) is not None), None)
         log.debug("  exact:         %s", found[0].name if found else "no match")
 
-        # 2. If there isn't one, the effect that matches with the fewest typos.
+        # 2. If there isn't one, the effect that matches with the fewest typos (as read, or without spaces).
         if found is None:
             max_errors = max(MIN_ERRORS, int(len(text) * MAX_ERROR_RATE))
             candidates = effects
@@ -113,15 +120,16 @@ class EffectManager:
                 candidates = [effects[i] for _, _, i in similar]
                 log.debug("  most similar:  %s", [e.name for e in candidates])
             best = None  # (effect, match, typos) with the fewest typos so far
-            for effect in candidates:
-                m = effect.pattern.fuzzy(text, max_errors)
-                if m is None:
-                    continue
-                typos = sum(m.fuzzy_counts)
-                if best is None or typos < best[2]:
-                    best = (effect, m, typos)
-                    if typos == 1:  # can't do better than 1 (0 would have been an exact match)
-                        break
+            for t in tries:
+                for effect in candidates:
+                    m = effect.pattern.fuzzy(t, max_errors)
+                    if m is None:
+                        continue
+                    typos = sum(m.fuzzy_counts)
+                    if best is None or typos < best[2]:
+                        best = (effect, m, typos)
+                if best is not None and best[2] <= 1:  # can't do better than 1 (0 would have been an exact match)
+                    break
             log.debug("  fuzzy (≤%d):    %s", max_errors, f"{best[0].name} ({best[2]} typos)" if best else "no match")
             if best is not None:
                 found = (best[0], best[1])

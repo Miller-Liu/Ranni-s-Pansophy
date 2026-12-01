@@ -114,22 +114,27 @@ def find_effects(lines: list[OcrLine], manager: EffectManager) -> list[FoundEffe
 
 
 def _find_effects(lines: list[OcrLine], manager: EffectManager, deep: bool | None) -> list[FoundEffect]:
-    """Every effect in the lines. A line that matches nothing is tried joined with the line below it (a wrapped effect)."""
+    """
+    Every effect in the lines. A line with another line right below it may be an effect that wraps onto two lines,
+    so the two joined are tried first; then the line alone. Joined first, so the first half of a long effect can't be
+    taken for a shorter effect that looks like it.
+    """
     found: list[FoundEffect] = []
     used: set[int] = set()
     for i, line in enumerate(lines):
         if i in used:
-            continue
-        match = manager.match(line.text, deep)
-        if match is not None:
-            found.append(FoundEffect(match, line.box, (i,)))
             continue
         j = line_below(lines, i)
         if j is not None and j not in used:
             match = manager.match(f"{line.text} {lines[j].text}", deep)
             if match is not None:
                 found.append(FoundEffect(match, union(line.box, lines[j].box), (i, j)))
-                used.add(j)
+                used.update((i, j))
+                continue
+        match = manager.match(line.text, deep)
+        if match is not None:
+            found.append(FoundEffect(match, line.box, (i,)))
+            used.add(i)
     return found
 
 
