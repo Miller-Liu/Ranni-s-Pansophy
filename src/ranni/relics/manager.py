@@ -150,6 +150,8 @@ class EffectManager:
             best = None  # (effect, match, typos) with the fewest typos so far
             for t in tries:
                 for effect in candidates:
+                    if not effect.pattern.could_match(t, max_errors):  # quick, and saves fuzzy() seconds on near misses
+                        continue
                     m = effect.pattern.fuzzy(t, max_errors)
                     if m is None:
                         continue

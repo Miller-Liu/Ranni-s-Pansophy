@@ -5,9 +5,14 @@ No other file builds or reads a regex for effects.
 
 from __future__ import annotations
 
+import itertools
 import re
 
 import regex  # like re, but can also match with typos ("fuzzy")
+from rapidfuzz import process
+from rapidfuzz.distance import Levenshtein
+
+MAX_SPELLINGS = 2000  # an effect with more ways to be written than this skips the quick check (none has that many)
 
 
 class EffectPattern:
@@ -52,10 +57,50 @@ class EffectPattern:
         # "Improve (Daggers|...) attack power" -> "Improve attack power"
         self.fixed_text = " ".join(self._unescape(self.GROUP.sub(" ", pattern)).split())
         self._fuzzy: dict[int, regex.Pattern[str]] = {}  # the selector allowing N typos, made the first time it's needed (making one is slow)
+        # every way the effect can be written (see could_match), by the digits in it; made when first needed
+        self._spellings: dict[str, list[str]] | None = None
+        self._spelled = False
 
     def exact(self, text: str) -> re.Match[str] | None:
         """The match if the whole line is exactly this effect (ignoring case and spaces), else None."""
         return self.selector.fullmatch(text)
+
+    def could_match(self, text: str, max_errors: int) -> bool:
+        """
+        A quick check before fuzzy(): False if the line can't be this effect with at most max_errors typos.
+        fuzzy() is fast when the line is the effect, but can take seconds on a long line that is almost it (like an
+        effect with the next line stuck on), so it's only run when this says it could work.
+        It counts the fewest letters to add, remove or change to turn the line into any exact way of writing the
+        effect (each option of each group), ignoring case and spaces. fuzzy() can't match with fewer typos than
+        that, so when it's more than max_errors, fuzzy() would find nothing. Digits never count as typos in fuzzy(),
+        so only ways of writing it with exactly the line's digits are compared. Always True for an effect with a
+        group that takes any text (it can't be written out).
+        """
+        spellings = self._all_spellings()
+        if spellings is None:
+            return True
+        squeezed = "".join(text.lower().split())
+        same_digits = spellings.get("".join(c for c in squeezed if c.isdigit()))
+        if not same_digits:
+            return False
+        return process.extractOne(squeezed, same_digits, scorer=Levenshtein.distance, score_cutoff=max_errors) is not None
+
+    def _all_spellings(self) -> dict[str, list[str]] | None:
+        """
+        Every exact way to write the effect, lowercase without spaces, grouped by the digits in it ("vigor+2" under
+        "2"); None if it has a group that takes any text.
+        """
+        if not self._spelled:
+            self._spelled = True
+            if all(options is not None for options in self.options):
+                combos = list(itertools.islice(itertools.product(*[o for o in self.options if o is not None]),
+                                               MAX_SPELLINGS + 1))
+                if len(combos) <= MAX_SPELLINGS:
+                    self._spellings = {}
+                    for combo in combos:
+                        spelling = "".join(self.official_text(list(combo)).lower().split())
+                        self._spellings.setdefault("".join(c for c in spelling if c.isdigit()), []).append(spelling)
+        return self._spellings
 
     def fuzzy(self, text: str, max_errors: int) -> regex.Match[str] | None:
         """
