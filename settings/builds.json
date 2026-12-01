@@ -2,19 +2,114 @@
   "Duchess": {
     "Favorite Build": {
       "normal effect": {
-        "[Duchess] Reprise events upon nearby enemies by landing the final blow of a chain attack with dagger" : 10,
-        "[Duchess] Improved Character Skill Attack Power": 10,
-        "Improve Daggers Attack Power": 9,
-        "Magic Attack Power Up +2": 9,
-        "Max FP increased for each Sorcerer's Rise unlocked": 9,
-        "Stamina Recovery upon Landing Attacks": 8,
-        "FP Restoration upon Successive Attacks": 8,
-        "FP restoration upon Dagger Attacks": 8,
-        "Attack power up after defeating a Night Invader": 8,
-        "Attack power increased for each evergaol prisoner defeated": 7,
-        "Increased Maximum FP": 7,
-        "Magic Attack Power Up +1": 7,
-        "Magic Attack Power Up": 6
+        "[Duchess] Reprise events upon nearby enemies by landing the final blow of a chain attack with dagger" : 5,
+        "[Duchess] Improved Character Skill Attack Power": 5,
+        "Improve Daggers Attack Power": 4,
+        "Magic Attack Power Up +2": 4,
+        "Max FP increased for each Sorcerer's Rise unlocked": 4,
+        "Stamina Recovery upon Landing Attacks": 3,
+        "FP Restoration upon Successive Attacks": 3,
+        "FP restoration upon Dagger Attacks": 3,
+        "Attack power up after defeating a Night Invader": 3,
+        "Magic Attack Power Up +1": 3,
+        "Attack power increased for each evergaol prisoner defeated": 2,
+        "Increased Maximum FP": 2,
+        "Magic Attack Power Up": 2,
+        "[Duchess] Become difficult to spot and silence footsteps after landing critical from behind": 1,
+        "Character Skill Cooldown +3": 2,
+        "Character Skill Cooldown +2": 1,
+        "Character Skill Cooldown +1": 1,
+        "HP restoration upon Dagger attacks": 1
+      },
+      "deep effect": {},
+      "deep curse": {}
+    }
+  },
+  "Scholar": {
+    "Favorite Solo Build": {
+      "normal effect": {
+        "[Scholar] Continuous damage inflicted on targets threaded by Ultimate Art": 5,
+        "Change compatible armament skill to blood blade at start of expedition": 5,
+        "Stating armament inflicts Frostbite status": 5,
+        "[Scholar] Earn runes for each additional specimen acquired with Character Skill": 4,
+        "Defeating enemies fills more of the Art gauge": 4,
+        "[Scholar] Prevent slowing of Character Skill": 3,
+        "Stamina Recovery upon Landing Attacks": 3,
+        "Small pouch in possession at start of expedition": 3
+      },
+      "deep effect": {},
+      "deep curse": {}
+    }
+  },
+  "Revenant": {
+    "Favorite Build": {
+      "normal effect": {
+        "[Revenant] Strengthens family and allies when Ultimate Art is activated": 5,
+        "FP restoration upon Fist Attacks": 5,
+        "Max FP increased for each Sorcerer's Rise unlocked": 5,
+        "[Revenant] Trigger ghostflame explosion during Ultimate Art activation": 4,
+        "Stamina Recovery upon Landing Attacks": 4,
+        "Flask Also Heals Allies": 3,
+        "Attack power up after defeating a Night Invader": 3,
+        "Attack power increased for each evergaol prisoner defeated": 2,
+        "Defeating enemies fills more of the Art gauge": 2,
+        "[Revenant] Power up while fighting alongside family": 2
+      },
+      "deep effect": {},
+      "deep curse": {}
+    }
+  },
+  "Recluse": {
+    "Favorite Build": {
+      "normal effect": {
+        "Max FP increased for each Sorcerer's Rise unlocked": 5,
+        "[Recluse] Activating Ultimate Art raises Max HP": 4,
+        "Magic Attack Power Up +2": 4,
+        "[Recluse] Collecting affinity residue activates Terra Magica": 3,
+        "[Recluse] Suffer blood loss and increase attack power upon Art activation": 3,
+        "Magic Attack Power Up +1": 3,
+        "Attack power up after defeating a Night Invader": 3,
+        "Attack power increased for each evergaol prisoner defeated": 2,
+        "Magic Attack Power Up": 2
+      },
+      "deep effect": {},
+      "deep curse": {}
+    }
+  },
+  "Executor": {
+    "Favorite Build": {
+      "normal effect": {
+        "Improved Melee Attack Power": 5,
+        "Improved Skill Attack Power": 5,
+        "Occasionally Nullify Attacks When Damage Negation is Lowered": 5,
+        "[Executor] Character Skill Boosts Attack but Lowers Damage Negation While Attacking": 4,
+        "Taking attacks improves attack power": 4,
+        "Stamina Recovery upon Landing Attacks": 4,
+        "Improve Katanas Attack Power": 3,
+        "Attack power up after defeating a Night Invader": 3,
+        "Attack power increased for each evergaol prisoner defeated": 2,
+        "[Executor] Roaring restores HP while art is active": 2,
+        "HP Recovery From Successful Guarding": 2,
+        "Art gauge charged from successful guarding": 2
+      },
+      "deep effect": {},
+      "deep curse": {}
+    }
+  },
+  "Undertaker": {
+    "Favorite Build": {
+      "normal effect": {
+        "[Undertaker] Attack power increases by landing the final blow of a chain attack": 5,
+        "[Undertaker] Activating Ultimate Art increases attack power": 5,
+        "Successive Attacks Boosts Attack Power": 5,
+        "[Undertaker] Physical attacks boosted while assist effect from incantation is active for self": 4,
+        "Stamina Recovery upon Landing Attacks": 4,
+        "Physical Attack Up +2": 4,
+        "Physical Attack Up +1": 3,
+        "Attack power up after defeating a Night Invader": 3,
+        "Attack power increased for each evergaol prisoner defeated": 2,
+        "[Undertaker] Contact with allies restores their HP while Ultimate Art is activated": 2,
+        "Physical Attack Up": 2
       },
       "deep effect": {},
       "deep curse": {}
