@@ -1,7 +1,7 @@
 [project]
 name = "ranni"
 version = "0.1.0"
-description = "Ranni: passive screen-reading helper for Elden Ring Nightreign relic screens"
+description = "Ranni: screen-reading helper for Elden Ring Nightreign relic screens"
 authors = [
     { name = "Miller-Liu", email = "millerliu@berkeley.edu" }
 ]

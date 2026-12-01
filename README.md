@@ -1,71 +1,243 @@
 # Ranni
 
-A passive screen-reading helper for *Elden Ring Nightreign* (Windows). Press a hotkey on a relic screen and it reads the selected relic's effects with Windows OCR and shows a score as a click-through overlay. It never reads game memory, and sends no input to the game unless you turn on auto mode (`--auto`), which presses right and 3 (sell) for you.
+A screen-reading helper for *Elden Ring Nightreign* on Windows. On the **Small Jar Bazaar** popup it reads each relic's
+effects with Windows OCR, scores the relic against your builds, and shows the scores on a click-through overlay. It
+remembers which relic is which as you scroll the row. With `--auto` it also goes through the row for you, selling the
+relics that score too low.
 
-Status: early. The Windows parts (capture, OCR, hotkeys, overlay) have not been run yet; see [TESTING.md](TESTING.md).
+It never reads or writes game memory. Without `--auto` it sends no input to the game; with it, it presses only
+**→** (next relic) and **3** (sell), and only while the game is the active window.
 
-## Setup (Windows)
+> Status: works in game for Small Jar Bazaar (live overlay, tracking, auto mode). Relic Rites and the end screen are
+> not done yet. Windows only; developed on a Mac, where everything except capture, OCR, hotkeys and the overlay runs.
 
-Run these in PowerShell.
+---
 
-1. Install [git](https://git-scm.com/download/win) and [uv](https://docs.astral.sh/uv/):
-   ```powershell
-   winget install --id=Git.Git -e
-   winget install --id=astral-sh.uv -e
-   ```
-   Then open a new terminal so both are on PATH.
+## Quick start (Windows, PowerShell)
 
-2. Get the project and install everything (uv also installs Python 3.12):
-   ```powershell
-   git clone <repo-url> Ranni
-   cd Ranni
-   uv sync
-   ```
+```powershell
+winget install --id=Git.Git -e
+winget install --id=astral-sh.uv -e          # then open a new terminal
+git clone <repo-url> Ranni
+cd Ranni
+uv sync                                       # installs Python 3.12 and everything else
+```
 
-3. Windows OCR needs the English language pack. Check:
-   ```powershell
-   Get-WindowsCapability -Online | Where-Object { $_.Name -like 'Language.OCR*en-US*' }
-   ```
-   `State : Installed` is good. If not: Settings > Time & language > Language & region > add English (United States).
-
+Windows OCR needs the English language pack:
+`Get-WindowsCapability -Online | Where-Object { $_.Name -like 'Language.OCR*en-US*' }` should say `Installed`
+(otherwise: Settings > Time & language > Language & region > add English (United States)).
 To update later: `git pull`, then `uv sync`.
 
-## Usage
+Set the game to **Borderless Windowed**, then:
 
 ```powershell
-uv run ranni scan "samples\End Screen #1.jpg" --debug   # one screenshot: tiles, text read, effects, score
-uv run ranni setup small_jar                            # once: draw the Small Jar layout over the game
-uv run ranni run                                        # live overlay (Ctrl+Alt+Space on/off)
-uv run ranni run --ui qt                                # the same, with the smoother animated overlay
-uv run ranni run --debug                                # also show (and print) every OCR line, its match and points
-uv run ranni run --auto 8 --dry-run                     # auto mode, trying it out: goes right through the row, never sells
-uv run ranni run --auto 8                               # auto mode: sells relics scoring below 8, keeps the rest
+uv run ranni setup small_jar             # once: with the Small Jar popup open, drag 3 boxes over it
+uv run ranni test --ui qt                # optional: check the popup gets detected
+uv run ranni run --ui qt                 # the live overlay
+uv run ranni run --ui qt --debug         # ...plus how it got there (every OCR line, its match, its points)
+uv run ranni run --auto 8 --dry-run      # auto mode, trying it out: goes right through the row, never sells
+uv run ranni run --auto 8                # auto mode: sells relics scoring below 8, keeps the rest
+uv run ranni scan <screenshot> --debug   # one screenshot file, for checking things offline
 ```
 
-`--debug` saves `debug\<image name>\scene.png` with everything drawn on it.
+Hotkeys: **Ctrl+Alt+Space** turns live mode on/off (and stops auto mode), **Ctrl+Alt+End** quits.
+[TESTING.md](TESTING.md) has the step-by-step test plan.
 
-Live mode: set the game to **Borderless Windowed**, start `uv run ranni run`, then:
-- **Ctrl+Alt+Space**: live on/off
-- **Ctrl+Alt+End**: quit
+---
 
-To test OCR on the real game, take a screenshot on a relic screen (**Win+PrtScn** saves a PNG to `Pictures\Screenshots`) and scan it:
-```powershell
-uv run ranni scan "$env:USERPROFILE\Pictures\Screenshots\<shot>.png" --debug
+## How it works
+
+### The big picture
+
+```
+        Ctrl+Alt+Space (live on)
+                 │
+   ┌─────────────▼──────────────┐  ~10 times a second, on its own thread
+   │ capture the screen         │  dxcam (DXGI), or mss as a fallback
+   └─────────────┬──────────────┘
+   ┌─────────────▼──────────────┐
+   │ cheap check: is the Small  │  ~1 ms. No → only a small "waiting" line, nothing else runs
+   │ Jar popup on screen?       │
+   └─────────────┬──────────────┘
+   ┌─────────────▼──────────────┐
+   │ find the relic tiles and   │  in the relic area only
+   │ which one is selected      │
+   └─────────────┬──────────────┘
+   ┌─────────────▼──────────────┐
+   │ effects area changed and   │  no → reuse the last read (no OCR)
+   │ settled?  → OCR it         │
+   └─────────────┬──────────────┘
+   ┌─────────────▼──────────────┐
+   │ lines → effects → score    │  effects.json / deep_effects.json, builds.json
+   └─────────────┬──────────────┘
+   ┌─────────────▼──────────────┐
+   │ row memory: which relic is │  remembers every relic's read, across scrolling
+   │ where, and what it was     │
+   └─────────────┬──────────────┘
+          ┌──────┴───────┐
+   ┌──────▼─────┐  ┌─────▼──────────────┐
+   │  overlay   │  │ auto mode (--auto) │  presses → or 3, waits for the game
+   └────────────┘  └────────────────────┘
 ```
 
-## Development (macOS)
+While live mode is off nothing runs at all, not even the cheap check, so Ranni costs the game nothing.
 
-Everything except OCR, capture, hotkeys and the overlay runs on the Mac:
-```bash
-uv sync
-uv run python interactive.py                          # type effect lines, see the match and score
-uv run ranni scan "samples/End Screen #1.jpg" --debug   # tiles only, no OCR
-```
+### 1. Setup and the cheap check (`overlay/setup.py`, `screen/check.py`, `screen/regions.py`)
+
+`ranni setup small_jar` grabs one frame and lets you drag three boxes over the game:
+
+| Box | What it's for |
+|---|---|
+| **frame** (blue) | the popup's outer frame: what the cheap check looks for. It snaps onto the real edges, and turns red if an edge can't be found |
+| **relics** (green) | where the relic tiles are |
+| **effects** (yellow) | where the selected relic's name and effects are: the only part OCR ever reads |
+
+They're saved in `settings/layout.json` as fractions of the screen, so a layout drawn at 1440p also works at 1080p.
+
+The **cheap check** looks for a straight line along each of the frame's four sides (a brightness jump in the same row
+along most of the side). All four must be there. It takes about a millisecond, so it runs on every frame, and only
+when it passes does anything else happen. It's specific to Small Jar; Relic Rites and the end screen will get their
+own checks, while the relic and effects areas work the same on every screen.
+
+### 2. Relic tiles (`screen/tiles.py`)
+
+Inside the relic area Ranni looks for **squares with straight borders** (relic art is never straight) at a relic's
+size, on a small copy of the area so it's fast. Every tile then gets the row's typical size, so the same relic always
+gets the same box. The **selected** tile is the one whose border glows (at least 1.6× as bright as any other; about 2×
+on the samples). If the glow pulses so that none stands out for a moment, the last selected tile stays selected.
+
+It also checks for the row's **">" arrow** past the last tile (a few percent of white pixels in that strip), which
+means there are more relics to scroll to.
+
+### 3. Reading the effects (`reader.py`, `screen/prep.py`, `screen/ocr.py`, `screen/windows_ocr.py`)
+
+OCR is the slow part, so it only runs when needed:
+- A tiny copy of the effects area is compared with the last frame's **pixel by pixel**. Even one changed character
+  counts as a change.
+- When it changed and then **stayed the same for one more frame** (so a panel that's still animating is never read
+  half-drawn), it's read. Otherwise the last read is reused.
+
+Before OCR the area is turned grey and **each effect's little icon is painted over** with the panel's colour: OCR used
+to swallow the first word after an icon (like "[Raider]"). It's then enlarged a bit (as if the screen were 1620 px
+tall) and read by Windows OCR. Pieces of text on the same row are joined back together.
+
+### 4. Lines → effects (`scan.py`, `relics/manager.py`, `relics/pattern.py`, `relics/effect.py`)
+
+- **The first line is the relic's name.** If it says "Deep" (with one typo allowed), it's a deep relic and its lines
+  are looked up in `deep_effects.json` only (effects and curses); otherwise in `effects.json` only.
+- **Effects are grouped by their icons.** Every effect has an icon in front of it, so a line with an icon starts an
+  effect and lines without one continue it. That's how an effect wrapped onto two lines becomes one.
+- **Each group is matched to an effect.** Each effect in the JSON files has a `pattern`: the game's wording, with
+  options like `(?P<stat>Vigor|Mind|...) \+(1|2|3)`. Matching is forgiving of OCR mistakes, in this order:
+  1. Junk before the first letter (the icon read as "©" or "lil") is dropped.
+  2. "+l", "+I" or "+|" is read as "+1".
+  3. An **exact** match is tried, then a version with all spaces removed (OCR drops and adds spaces).
+  4. Then a **fuzzy** match allows a few typos (1 per 10 characters, at least 1). A quick edit-distance check first
+     rules out the effects that can't be that close, so this stays fast. Digits are never treated as typos: "+2"
+     never becomes "+3".
+  5. If a character tag like "[Duchess]" was misread, it's matched without the tag, as long as only one effect fits.
+
+### 5. Scoring (`relics/builds.py`)
+
+`settings/builds.json` lists, for each character and build, how many points each effect is worth (written the way the
+game writes it). For each build Ranni adds up the relic's effects (unlisted effects are worth 0; an unlisted **curse**
+rules the build out). The relic's score is the **best build's total**, and the overlay names that build.
+
+When Ranni starts, every entry in `builds.json` is checked against the effect files. A typo stops it with a message
+(often with "did you mean ...?"), since a misspelled entry would otherwise quietly never score.
+
+### 6. Remembering the row (`screen/tracking.py`)
+
+The popup shows 6 relics at a time out of a longer row. Ranni keeps the **whole row, left to right**, like a person
+would:
+- Each relic gets a **fingerprint**: a histogram of its icon's colours (only the art, not the dark tile background, so
+  the selection glow doesn't change it).
+- Each frame, the visible tiles are **lined up against the remembered row in order**. A whole stretch of icons must
+  match one after another, so two relics that look alike are told apart by their neighbours. Scrolling shifts the
+  stretch by one, and the new relic is added at that end.
+- When the effects are read, the name, effects and score are stored on the selected relic. A sold relic is removed
+  once the game shows it gone.
+- **Each new popup is a new row.** Everything is forgotten once the popup has been gone for 0.25 s (or if the visible
+  relics stop lining up with the row for 2 s).
+
+### 7. The overlay (`overlay/view.py`, `overlay/qt_window.py`, `overlay/window.py`, `overlay/card.py`, `overlay/win32.py`)
+
+`view.py` decides **what** to show, as a list of elements with stable ids:
+- a gold glow on the selected relic, and each relic's **score hanging under its tile** (X = ruled out by every build)
+- a **number above each tile**: its place in the row (1 = the leftmost seen)
+- **points next to each effect**, and a **score card** naming the best build
+- the **relic list** left of the popup: every relic seen with its number, name, score and effects (one bullet each),
+  or "not read yet"; the selected one in gold. A long list keeps the relics around the selected one
+- in auto mode, a **banner** above the popup saying what it's doing
+- a status line with the time per frame (`--debug`: per step), plus `--debug`'s layout boxes, OCR line boxes, and a
+  panel listing each OCR line → its effect → its points
+
+Two windows can draw them. **Qt** (`--ui qt`) has translucent plates, fades, glides and soft shadows; it animates by
+id, so an element that appears fades in and one that moves glides. **Tk** (the default) draws the same things plainly.
+Both are click-through, always on top, and **hidden from screen capture**, so Ranni never reads its own drawings.
+
+### 8. Auto mode (`autopilot.py`, `keys.py`)
+
+`ranni run --auto 8` goes through the row by itself. For each relic:
+1. Wait until its effects were read **after the last key press** and have **stayed the same for 0.3 s**.
+2. Judge it:
+   - **score below 8** → sell (press **3**); the next relic slides into place
+   - **8 or more** → keep (press **→**)
+   - **unsure** (a line matched no effect, or nothing was read) → always kept, never sold
+3. Wait for the game to show the result before going on. If nothing happens within 3 s, **stop** rather than guess.
+4. After the last tile with no ">" arrow past it, the row is done. Open the next batch and it goes on with that row.
+
+Safety: keys are sent as scan codes with `SendInput`, **only while `nightreign.exe` is the active window**. If you
+alt-tab away it stops instead of typing into another program. Closing the popup between relics just pauses it.
+`--dry-run` judges everything but only presses →. Each decision is printed to the console
+(`auto: #3 Grand Scene · score 7 < 8 -> sold`), so you know what was sold.
+
+### Threads (`app.py`)
+
+| Thread | Does |
+|---|---|
+| main | the overlay window; picks up the newest result every 50 ms |
+| hotkeys | waits for Ctrl+Alt+Space / Ctrl+Alt+End (sleeps in `GetMessageW`, no CPU) |
+| scanner | while live: capture → reader → auto mode → hand the result to the overlay |
+
+---
 
 ## Files
 
-- `settings/effects.json`, `settings/deep_effects.json`: every relic effect (pattern, description, stackable)
-- `settings/builds.json`: your builds: how many points each effect and curse is worth
-- `interactive.py`: type lines and see every matching step and the score (`uv run python interactive.py`)
-- `src/ranni/`: the code; [CLAUDE.md](CLAUDE.md) describes how it fits together
-- [TESTING.md](TESTING.md): step-by-step Windows test plan
+```
+settings/
+  effects.json          every normal relic effect: pattern (the game's wording), description, stackable
+  deep_effects.json     deep relic effects and curses
+  builds.json           your builds: points per effect
+  layout.json           where the boxes are (made by `ranni setup`)
+src/ranni/
+  cli.py                the `ranni` command
+  app.py                live mode: threads, hotkeys, overlay, auto mode
+  reader.py             the per-frame live pipeline (check → tiles → OCR when changed → score → track)
+  autopilot.py          auto mode's decisions
+  keys.py               pressing keys in the game (only while it's the active window)
+  scan.py               lines → effects (by icons), deep relics, and `ranni scan` for screenshot files
+  screen/               seeing: capture, cheap check, tiles, icon covering, OCR, line layout, row memory
+  relics/               knowing: effects, patterns, matching, builds and scoring
+  overlay/              showing: what to draw, the Qt and Tk windows, setup, `ranni test`, hotkeys
+interactive.py          type effect lines and watch every matching step and the score
+```
+
+[CLAUDE.md](CLAUDE.md) has the developer notes; [TESTING.md](TESTING.md) the Windows test plan.
+
+## Development (macOS)
+
+Everything except capture, OCR, hotkeys and the overlay runs on the Mac:
+
+```bash
+uv sync
+uv run python interactive.py                            # type effect lines, see the match and score
+uv run ranni scan "samples/Small Jar #1.webp" --debug   # tiles only (no OCR on the Mac)
+uvx pyright                                             # type check (should say 0 errors)
+```
+
+## What's next
+
+- Checks for **Relic Rites** and the **end screen** (the relic and effects areas already work the same way)
+- Tuning numbers from live play: the selected-tile glow threshold, the arrow check
+- Making the Qt overlay the default once it's been used enough
