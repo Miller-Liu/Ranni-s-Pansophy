@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("run", help="live overlay (Windows)")
     p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
-    p.add_argument("--interval", type=float, default=0.25, help="seconds between scans while live")
+    p.add_argument("--interval", type=float, default=0.1, help="seconds between looks at the screen while live")
     p.add_argument("--no-text-boxes", action="store_true", help="don't outline every line of text OCR found")
 
     args = parser.parse_args(argv)
@@ -69,8 +69,12 @@ def main(argv: list[str] | None = None) -> int:
         if sys.platform != "win32":
             raise SystemExit("`ranni run` needs Windows (screen capture, hotkeys and overlay are Windows-only)")
         from ranni.app import run
+        from ranni.screen.regions import LayoutFile
 
-        run(manager, scorer, args.capture, args.interval, not args.no_text_boxes)
+        layout = LayoutFile(args.layout).screens.get("small_jar")
+        if layout is None:
+            raise SystemExit(f"No Small Jar layout in {args.layout} yet: run `ranni setup small_jar` first")
+        run(manager, scorer, layout, args.capture, args.interval, not args.no_text_boxes)
         return 0
     return _scan_file(args, manager, scorer)
 

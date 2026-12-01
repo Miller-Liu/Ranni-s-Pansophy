@@ -21,7 +21,7 @@ Recognize a relic → score it. Scores come from `settings/builds.json`: charact
 
 ## How it works
 
-`scan(image, engine, manager, scorer, memory) -> Scene` (`src/ranni/scan.py`) is the whole pipeline, platform-independent:
+`scan(image, engine, manager, scorer, memory) -> Scene` (`src/ranni/scan.py`) is the whole-screenshot pipeline used by `ranni scan` (live mode uses `LiveReader`, below):
 
 1. **Find tiles** (`screen/tiles.py`, `find_relics`): no settings; straight-line square scoring at 540 px height. ~100 ms.
 2. **Read text** (`screen/ocr.py`, `read_text`): Windows OCR of the whole screen (lines + boxes).
@@ -31,7 +31,7 @@ Recognize a relic → score it. Scores come from `settings/builds.json`: charact
 6. **Score** (`relics/builds.py`, `Scorer`): one `Build` per character's build, by official text and kind.
 7. **Track** (`screen/tracking.py`, `TileMemory`, session only): remember the selected tile's score by a 12×12 thumbnail of its art plus its neighbours' thumbnails (reading order); recall it on tiles that look the same and have ≥ 1 matching neighbour. Conflicting memories → no label. Handles scrolling, selling and identical-looking relics.
 
-Live mode (`ranni run`, `src/ranni/app.py`, Windows): hotkey thread (Ctrl+Alt+Space live on/off, Ctrl+Alt+End quit; `GetMessageW`, no CPU) → scanner thread (while live: capture → scan, every 0.25 s; while off it waits) → overlay on the main thread (Tk polls a queue). Capture is dxcam (DXGI Desktop Duplication), falling back to mss. The overlay is click-through and excluded from capture (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`) so Ranni never detects its own drawings.
+Live mode (`ranni run`, `src/ranni/app.py`, Windows): hotkey thread (Ctrl+Alt+Space live on/off, Ctrl+Alt+End quit; `GetMessageW`, no CPU) → scanner thread (while live: capture → `LiveReader.look` (`src/ranni/reader.py`), every 0.1 s; while off nothing runs, not even the cheap check). LiveReader: cheap check (fails → "waiting" line only) → relics in the relic area → OCR the effects area only when it changed and settled for one frame (else reuse) → score → TileMemory, forgotten after the popup is gone 1 s → overlay on the main thread (Tk polls a queue). Capture is dxcam (DXGI Desktop Duplication), falling back to mss. The overlay is click-through and excluded from capture (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`) so Ranni never detects its own drawings.
 
 **All Windows code (screen/capture.py, screen/windows_ocr.py, overlay/window.py, overlay/hotkeys.py, app.py) was written on macOS and is UNTESTED.** Library APIs were checked against the installed versions' sources/stubs (dxcam 0.3.0, mss 10.2, pywinrt 3.2.1). See TESTING.md.
 
@@ -46,7 +46,7 @@ settings/deep_effects.json  the same for deep relics; its "Curse" section is the
 src/ranni/
   screen/                SEEING: screenshot -> tiles + text. Knows nothing about effects. Box lives in __init__.py
     capture.py             take a screenshot (dxcam / mss)                       Windows
-    tiles.py               find_relics (tiles), find_selected (glowing tile)
+    tiles.py               find_relics (tiles), find_relics_in (inside a relic area, sizes relative to the screen, ~7 ms), find_selected
     ocr.py                 read_text, default_engine, OcrLine, OcrEngine
     windows_ocr.py         the Windows OCR engine                                Windows
     layout.py              line_below, union (wrapped effects)
@@ -65,6 +65,7 @@ src/ranni/
     setup.py               `ranni setup small_jar`: drag frame (snaps), relics and effects boxes live    Windows
     detection.py           `ranni test`: hidden until a set-up screen is detected, then shows its boxes  Windows
   scan.py                the pipeline -> Scene; joins screen/ and relics/ (find_effects: OCR lines -> FoundEffect with box)
+  reader.py              LiveReader: the per-frame live pipeline for one screen (check -> relics -> OCR when changed -> score -> track)
   app.py                 live mode wiring                                      Windows
   cli.py                 `ranni scan <image> [--debug]`, `ranni run`
 interactive.py           type lines, see every matching step and the score (logging at DEBUG shows EffectManager's steps)

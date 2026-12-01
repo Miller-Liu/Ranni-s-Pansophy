@@ -1,12 +1,13 @@
-"""Live mode: hotkey -> capture -> scan -> overlay. Windows only.
+"""Live mode: hotkey -> capture -> reader -> overlay. Windows only.
 
 UNTESTED: written on macOS.
 
 Threads:
   main      the overlay (Tk must stay on one thread); checks for new results every 50 ms
   hotkeys   waits for Ctrl+Alt+Space (live on/off) and Ctrl+Alt+End (quit); no CPU while waiting
-  scanner   while live: capture -> scan -> hand the result to the overlay, a few times a second;
-            while not live it just waits, so Ranni sits at ~0% CPU
+  scanner   while live: capture -> LiveReader (reader.py) -> hand the result to the overlay, ~10 times a second.
+            While the Small Jar popup isn't showing, only the cheap check runs and a small "waiting" line shows.
+            While not live it does nothing at all (not even the check), so Ranni costs the game nothing.
 """
 
 from __future__ import annotations
@@ -22,12 +23,16 @@ from ranni.relics.manager import EffectManager
 from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, VK_SPACE, Hotkeys
 from ranni.screen.ocr import default_engine
 from ranni.overlay.window import Overlay, make_dpi_aware
-from ranni.scan import Scene, scan
+from ranni.reader import LiveReader
+from ranni.scan import Scene
 from ranni.relics.builds import Scorer
-from ranni.screen.tracking import TileMemory
+from ranni.screen.regions import ScreenLayout
+
+WAITING = "Ranni: waiting for Small Jar Bazaar"
 
 
-def run(manager: EffectManager, scorer: Scorer | None, capture_kind: str = "auto", interval: float = 0.25, show_text_boxes: bool = True) -> None:
+def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str = "auto",
+        interval: float = 0.1, show_text_boxes: bool = True) -> None:
     make_dpi_aware()  # before any window or capture, so all coordinates are real pixels
     overlay = Overlay(show_text_boxes)
     if not overlay.hidden_from_capture:
@@ -45,7 +50,7 @@ def run(manager: EffectManager, scorer: Scorer | None, capture_kind: str = "auto
     hotkeys.start()
     for error in hotkeys.errors:
         print("warning:", error)
-    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, capture_kind, interval, live, stop, results),
+    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop, results),
                                daemon=True, name="scanner")
     scanner.start()
     signal.signal(signal.SIGINT, lambda *_: events.put("quit"))  # Ctrl+C in the console
@@ -69,6 +74,7 @@ def run(manager: EffectManager, scorer: Scorer | None, capture_kind: str = "auto
             latest = results.get()
         if latest is not None and live.is_set():
             if isinstance(latest, str):
+                overlay.clear()
                 overlay.status(latest)
             else:
                 overlay.show(latest)
@@ -86,10 +92,10 @@ def run(manager: EffectManager, scorer: Scorer | None, capture_kind: str = "auto
         overlay.root.destroy()
 
 
-def _scan_loop(manager: EffectManager, scorer: Scorer | None, capture_kind: str, interval: float,
-               live: threading.Event, stop: threading.Event, results: queue.Queue[Scene | str]) -> None:
-    capture = engine = None
-    memory = TileMemory()
+def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str,
+               interval: float, live: threading.Event, stop: threading.Event,
+               results: queue.Queue[Scene | str]) -> None:
+    capture = engine = reader = None
     try:
         while not stop.is_set():
             if not live.wait(timeout=0.5) or stop.is_set():
@@ -102,12 +108,17 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, capture_kind: str,
                     try:
                         engine = default_engine()
                     except Exception as error:
-                        print(f"OCR unavailable ({error}); showing tiles only")
+                        print(f"OCR unavailable ({error}); showing relics only")
+                    reader = LiveReader(layout, engine, manager, scorer)
+                assert reader is not None
                 frame = capture.grab()
                 grabbed = time.perf_counter()
-                scene = scan(frame, engine, manager, scorer, memory)
-                scene.timings = {"capture": (grabbed - started) * 1000, **scene.timings}
-                results.put(scene)
+                scene = reader.look(frame)
+                if scene is None:
+                    results.put(WAITING)
+                else:
+                    scene.timings = {"capture": (grabbed - started) * 1000, **scene.timings}
+                    results.put(scene)
             except Exception as error:
                 traceback.print_exc()
                 results.put(f"Ranni error: {error}  (details in the console)")

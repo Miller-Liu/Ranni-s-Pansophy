@@ -22,10 +22,10 @@ from ranni.screen.regions import FractionBox, to_pixels
 
 WORK_HEIGHT = 540  # detection runs at this height, whatever the screenshot size
 MIN_SIZE, MAX_SIZE = 0.06, 0.30  # tile size as a fraction of image height
-# Inside a box drawn around a row of relics (find_relics_in), tiles are about as tall as the box, so only those sizes
-# are tried, on a small copy: that's what makes it fast.
-ROW_WORK_HEIGHT = 96
-ROW_MIN_SIZE, ROW_MAX_SIZE = 0.45, 1.0
+# Inside a relic area (find_relics_in) only relic-sized squares are tried, on a copy shrunk as if the whole screen were
+# AREA_WORK_HEIGHT tall: searching a small part of the screen at that size is what makes it fast (a few ms).
+AREA_WORK_HEIGHT = 360
+AREA_MIN_SIZE, AREA_MAX_SIZE = 0.08, 0.20  # tile size as a fraction of the SCREEN height (Small Jar's are ~0.12)
 SIZE_STEP = 1.04  # try sizes 4% apart
 MIN_SCORE = 0.45  # border coverage minus overshoot, 0..1
 MAX_INNER_LINE = 0.4  # reject if a straight line crosses this much of the middle
@@ -33,12 +33,19 @@ MIN_ART = 0.04  # fraction of edge pixels needed inside a tile
 
 
 def find_relics_in(image: np.ndarray, box: FractionBox) -> list[Box]:
-    """The relic tiles inside a box of the screen (like the row of relics in layout.json), in the image's pixels."""
+    """
+    The relic tiles inside a box of the screen (a relic area from layout.json), in the image's pixels.
+    The box can be loose: tile sizes are relative to the screen, not to the box.
+    """
     x0, y0, w, h = to_pixels(box, image)
     part = image[y0:y0 + h, x0:x0 + w]
     if part.size == 0:
         return []
-    found = find_relics(part, ROW_WORK_HEIGHT, ROW_MIN_SIZE, ROW_MAX_SIZE)
+    screen_h = image.shape[0]
+    if AREA_MIN_SIZE * screen_h > h:  # the box is smaller than a relic
+        return []
+    found = find_relics(part, max(8, round(h * AREA_WORK_HEIGHT / screen_h)),
+                        AREA_MIN_SIZE * screen_h / h, min(1.0, AREA_MAX_SIZE * screen_h / h))
     return [(x + x0, y + y0, bw, bh) for x, y, bw, bh in found]
 
 

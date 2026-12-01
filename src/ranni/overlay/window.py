@@ -98,7 +98,7 @@ class Overlay:
                 pts = scene.score.points.get(e.match.official_text)
                 text = f"{pts:+g}" if pts is not None else "ruled out"
                 self.badge(text, x + w + round(10 * s), y, round(13 * s), GREEN if pts else WHITE)
-            anchor = scene.details_icon or (scene.effects[0].box if scene.effects else None)
+            anchor = scene.panel or scene.details_icon or (scene.effects[0].box if scene.effects else None)
             if anchor is not None:
                 x, y, w, h = anchor
                 self.badge(summary(scene.score), x, max(0, y - round(40 * s)), round(14 * s), YELLOW)

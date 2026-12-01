@@ -40,6 +40,7 @@ class Scene:
     tile_labels: dict[int, str] = field(default_factory=dict)  # tile index -> remembered score text
     lines: list[OcrLine] = field(default_factory=list)  # everything OCR read
     timings: dict[str, float] = field(default_factory=dict)  # step -> ms
+    panel: Box | None = None  # the effects area from layout.json, when known (live mode)
 
 
 def scan(image: np.ndarray, engine: OcrEngine | None, manager: EffectManager, scorer: Scorer | None,

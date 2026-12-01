@@ -37,13 +37,16 @@ class TileMemory:
     def __init__(self) -> None:
         self.memories: list[_Memory] = []
 
+    def forget(self) -> None:
+        """Drop everything (a new batch of relics: what was remembered no longer applies)."""
+        self.memories = []
+
     def thumbnails(self, image: np.ndarray, tiles: list[Box]) -> list[np.ndarray]:
         """A small brightness-normalized picture of the middle of each tile (skips the border glow)."""
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         out = []
         for x, y, w, h in tiles:
             m = w // 4
-            inner = gray[y + m : y + h - m, x + m : x + w - m]
+            inner = cv2.cvtColor(image[y + m : y + h - m, x + m : x + w - m], cv2.COLOR_BGR2GRAY)
             t = cv2.resize(inner, (THUMB, THUMB), interpolation=cv2.INTER_AREA).astype(np.float32)
             out.append(t - t.mean())
         return out
