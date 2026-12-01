@@ -111,16 +111,16 @@
 			"description": "Gain 600 runes on critical hits"
 		},
 		{
-			"name": "Attack power permanently increased for each evergaol prisoner defeated",
-			"pattern": "Attack power permanently increased for each evergaol prisoner defeated",
-			"stackable": false,
-			"description": "Increases damage by 1.05x per Evergaol boss"
-		},
-		{
 			"name": "Max FP increased for each Sorcerer's Rise unlocked",
 			"pattern": "Max FP increased for each Sorcerer's Rise unlocked",
 			"stackable": false,
 			"description": "Increases max FP by 1.18x for each Sorcerer's Rise unlocked"
+		},
+		{
+			"name": "Attack power increased for each evergaol prisoner defeated",
+			"pattern": "Attack power increased for each evergaol prisoner defeated",
+			"stackable": false,
+			"description": "Increases damage by 1.05x per Evergaol boss"
 		},
 		{
 			"name": "Attack power permanently increased for each night invader defeated",
@@ -183,14 +183,14 @@
 			"note": "Exclusive to Will of the Balancers and Will of Balance"
 		},
 		{
-			"name": "Elemental attack up",
-			"pattern": "(?P<element>Magic|Fire|Lightning|Holy) Attack Up",
+			"name": "Elemental attack power up",
+			"pattern": "(?P<element>Magic|Fire|Lightning|Holy) Attack Power Up",
 			"stackable": true,
 			"description": "Increases @element damage by 1.045x"
 		},
 		{
 			"name": "Elemental attack up +1/2",
-			"pattern": "(?P<element>Magic|Fire|Lightning|Holy) Attack Up \\+(1|2)",
+			"pattern": "(?P<element>Magic|Fire|Lightning|Holy) Attack Power Up \\+(1|2)",
 			"stackable": true,
 			"description": "Increases @element damage by [1.055x, 1.065x]"
 		},
@@ -526,15 +526,15 @@
 			"note": "Stack with the weaker version. +1 Exclusive to (Dark) Night of the Beast"
 		},
 		{
-			"name": "HP restoration after weapon type attacks",
-			"pattern": "HP restoration after (?P<weapon>Dagger|Straight Sword|Greatsword|Colossal Sword|Curved Sword|Curved Greatsword|Katana|Twinblade|Thrusting Sword|Heavy Thrusting Sword|Axe|Greataxe|Hammer|Great Hammer|Flail|Spear|Great Spear|Halberd|Reaper|Whip|Fist|Claw|Colossal Weapon|Torche|Bow|Greatbow|Crossbow|Ballista) Attacks",
+			"name": "HP restoration upon weapon type attacks",
+			"pattern": "HP Restoration upon (?P<weapon>Dagger|Straight Sword|Greatsword|Colossal Sword|Curved Sword|Curved Greatsword|Katana|Twinblade|Thrusting Sword|Heavy Thrusting Sword|Axe|Greataxe|Hammer|Great Hammer|Flail|Spear|Great Spear|Halberd|Reaper|Whip|Fist|Claw|Colossal Weapon|Torche|Bow|Greatbow|Crossbow|Ballista) Attacks",
 			"stackable": false,
 			"description": "Restores 15 HP with continuous @weapon attacks",
 			"note": "Amount of healing doesn't seem to change based on attack / weapon type. Weapon type names are Elden Ring's weapon classes; check the exact wording in game"
 		},
 		{
-			"name": "FP restoration after weapon type attacks",
-			"pattern": "FP restoration after (?P<weapon>Dagger|Straight Sword|Greatsword|Colossal Sword|Curved Sword|Curved Greatsword|Katana|Twinblade|Thrusting Sword|Heavy Thrusting Sword|Axe|Greataxe|Hammer|Great Hammer|Flail|Spear|Great Spear|Halberd|Reaper|Whip|Fist|Claw|Colossal Weapon|Torche|Bow|Greatbow|Crossbow|Ballista) Attacks",
+			"name": "FP restoration upon weapon type attacks",
+			"pattern": "FP Restoration upon (?P<weapon>Dagger|Straight Sword|Greatsword|Colossal Sword|Curved Sword|Curved Greatsword|Katana|Twinblade|Thrusting Sword|Heavy Thrusting Sword|Axe|Greataxe|Hammer|Great Hammer|Flail|Spear|Great Spear|Halberd|Reaper|Whip|Fist|Claw|Colossal Weapon|Torche|Bow|Greatbow|Crossbow|Ballista) Attacks",
 			"stackable": false,
 			"description": "Restores 2 FP with continuous @weapon attacks",
 			"note": "Amount of healing doesn't seem to change based on attack / weapon type. Weapon type names are Elden Ring's weapon classes; check the exact wording in game"
@@ -639,8 +639,8 @@
 			"description": ""
 		},
 		{
-			"name": "[Duchess] Dagger chain attack reprises event upon nearby enemies",
-			"pattern": "\\[Duchess\\] Dagger chain attack reprises event upon nearby enemies",
+			"name": "[Duchess] Reprise events upon nearby enemies by landing the final blow of a chain attack with dagger",
+			"pattern": "\\[Duchess\\] Reprise events upon nearby enemies by landing the final blow of a chain attack with dagger",
 			"stackable": false,
 			"description": "Deals extra DoT damage after completing a full light attack chain.",
 			"note": "~36/39/39% extra damage from 1h/ 2h/ powerstance attack chain"
