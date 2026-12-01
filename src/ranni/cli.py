@@ -3,7 +3,7 @@
     ranni scan <image> [--debug]     one screenshot: tiles, selected relic, effects, score
     ranni setup small_jar            draw where things are on that screen, live over the game (Windows)
     ranni test                       runs over the game, pops up only while a set-up screen is detected (Windows)
-    ranni run                        live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
+    ranni run [--ui qt]              live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import cv2
 from ranni.relics.manager import EffectManager
 from ranni.relics.builds import Scorer
 
+UIS = ["tk", "qt"]  # same as ranni.overlay.UIS (not imported here, to keep `ranni scan` light)
 SCREENS = ["small_jar"]  # screens `ranni setup` knows (overlay/setup.py imports tkinter, so it isn't imported here)
 
 
@@ -38,11 +39,13 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("test", help="runs over the game, pops up only while a set-up screen is detected (Windows)")
     p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
+    p.add_argument("--ui", choices=UIS, default="tk", help="overlay window: tk (plain) or qt (smooth, animated)")
 
     p = sub.add_parser("run", help="live overlay (Windows)")
     p.add_argument("--capture", choices=["auto", "dxcam", "mss"], default="auto")
     p.add_argument("--interval", type=float, default=0.1, help="seconds between looks at the screen while live")
-    p.add_argument("--no-text-boxes", action="store_true", help="don't outline every line of text OCR found")
+    p.add_argument("--ui", choices=UIS, default="tk", help="overlay window: tk (plain) or qt (smooth, animated)")
+    p.add_argument("--text-boxes", action="store_true", help="outline every line of text OCR found (debugging)")
 
     args = parser.parse_args(argv)
     if args.cmd == "setup":
@@ -57,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("`ranni test` needs Windows (it draws over the game)")
         from ranni.overlay.detection import show_detection
 
-        show_detection(args.layout, args.capture)
+        show_detection(args.layout, args.capture, args.ui)
         return 0
 
     manager = EffectManager(args.effects, args.deep_effects)
@@ -74,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         layout = LayoutFile(args.layout).screens.get("small_jar")
         if layout is None:
             raise SystemExit(f"No Small Jar layout in {args.layout} yet: run `ranni setup small_jar` first")
-        run(manager, scorer, layout, args.capture, args.interval, not args.no_text_boxes)
+        run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui)
         return 0
     return _scan_file(args, manager, scorer)
 

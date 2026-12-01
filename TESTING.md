@@ -42,17 +42,18 @@ This tests Windows OCR. If it fails, this is the most likely place: send the err
 
 ## 2. Live overlay, without the game
 
-1. Open `samples\Small Jar #1.webp` full screen (e.g. Photos app, then F11).
+1. Once, with the Small Jar popup open in game: `uv run ranni setup small_jar`.
 2. In a terminal:
    ```powershell
-   uv run ranni run
+   uv run ranni run            # or: uv run ranni run --ui qt
    ```
    It prints `Ranni is running...` and which capture it uses (`capture: dxcam`).
-3. Press **Ctrl+Alt+Space**. Within a second:
-   - green boxes on every relic tile, a yellow box on the selected one
-   - thin blue boxes around text OCR read, `+N` next to recognized effects, a score line above the details icon
-   - bottom-left status line with timings per step (capture / find tiles / read text / ...)
-4. **Ctrl+Alt+Space** again turns it off (boxes disappear). **Ctrl+Alt+End** (or Ctrl+C in the terminal) quits.
+3. Press **Ctrl+Alt+Space**. Away from the popup only a small "waiting for Small Jar Bazaar" line shows. In it:
+   - a gold glow on the selected relic, and a score hanging under each relic you have visited (X: ruled out)
+   - points next to each recognized effect, and a score card above the effects area's right end
+   - bottom-left status line with timings per step (check / relics / read or reuse / ...)
+   - `--text-boxes` also outlines every line OCR read
+4. **Ctrl+Alt+Space** again turns it off. **Ctrl+Alt+End** (or Ctrl+C in the terminal) quits.
 
 Clicks should go through the overlay to whatever is underneath.
 

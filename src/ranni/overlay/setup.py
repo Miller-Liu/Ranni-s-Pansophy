@@ -133,7 +133,7 @@ class SetupWindow:
 
 
 def setup(layout_path: str | Path, screen: str, capture_kind: str = "auto") -> None:
-    from ranni.overlay.window import make_dpi_aware
+    from ranni.overlay.win32 import make_dpi_aware
     from ranni.screen.capture import open_capture
 
     make_dpi_aware()  # so the window's coordinates are real pixels, the same as captured frames

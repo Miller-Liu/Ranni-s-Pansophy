@@ -22,19 +22,19 @@ from ranni.screen.capture import open_capture
 from ranni.relics.manager import EffectManager
 from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, VK_SPACE, Hotkeys
 from ranni.screen.ocr import default_engine
-from ranni.overlay.window import Overlay, make_dpi_aware
+from ranni.overlay import open_overlay
+from ranni.overlay.view import live_view, status_chip
 from ranni.reader import LiveReader
 from ranni.scan import Scene
 from ranni.relics.builds import Scorer
 from ranni.screen.regions import ScreenLayout
 
-WAITING = "Ranni: waiting for Small Jar Bazaar"
+WAITING = "Ranni  ·  waiting for Small Jar Bazaar"
 
 
 def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str = "auto",
-        interval: float = 0.1, show_text_boxes: bool = True) -> None:
-    make_dpi_aware()  # before any window or capture, so all coordinates are real pixels
-    overlay = Overlay(show_text_boxes)
+        interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk") -> None:
+    overlay = open_overlay(ui)  # before any capture: it makes the process see real pixels
     if not overlay.hidden_from_capture:
         print("warning: this Windows version can't hide the overlay from capture; "
               "Ranni may detect its own boxes")
@@ -59,37 +59,42 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
         while not events.empty():
             event = events.get()
             if event == "quit":
-                overlay.root.quit()
+                overlay.quit()
                 return
             if live.is_set():
                 live.clear()
-                overlay.clear()
+                overlay.draw([])
                 print("live: off")
             else:
                 live.set()
-                overlay.status("Ranni live  |  starting...")
+                overlay.draw([status_chip(overlay.size(), "Ranni  ·  starting...")])
                 print("live: on")
         latest = None
         while not results.empty():
             latest = results.get()
         if latest is not None and live.is_set():
             if isinstance(latest, str):
-                overlay.clear()
-                overlay.status(latest)
+                overlay.draw([status_chip(overlay.size(), latest)])
             else:
-                overlay.show(latest)
-        overlay.root.after(50 if live.is_set() else 200, tick)
+                overlay.draw(live_view(latest, _status(latest.timings), show_text_boxes))
+        overlay.after(50 if live.is_set() else 200, tick)
 
     print("Ranni is running.  Ctrl+Alt+Space: live overlay on/off   Ctrl+Alt+End (or Ctrl+C): quit")
-    overlay.root.after(50, tick)
+    overlay.after(50, tick)
     try:
-        overlay.root.mainloop()
+        overlay.run()
     finally:
         stop.set()
         live.set()  # wake the scanner so it can exit
         hotkeys.stop()
         scanner.join(timeout=3)
-        overlay.root.destroy()
+        overlay.close()
+
+
+def _status(timings: dict[str, float]) -> str:
+    """The status line while the popup is showing: how long each step took."""
+    parts = [f"{step} {ms:.1f}" if ms < 10 else f"{step} {ms:.0f}" for step, ms in timings.items() if step != "total"]
+    return f"Ranni  ·  {'  '.join(parts)}  ·  total {timings.get('total', 0):.0f} ms  ·  Ctrl+Alt+Space: off"
 
 
 def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str,

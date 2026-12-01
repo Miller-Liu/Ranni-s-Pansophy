@@ -1,12 +1,12 @@
 """
-`ranni test`: runs in the background over the game and pops up only while a screen is detected. Windows only.
+`ranni test`: runs in the background over the game and shows up only while a screen is detected. Windows only.
 
 UNTESTED: written on macOS.
 
 Ten times a second it grabs the screen and runs the cheap check (screen/check.py) for every screen set up in
-layout.json (for now only Small Jar). While none passes, only a small "Ranni: waiting for ..." line shows in the
-corner. While one does, it shows "<screen> DETECTED" with how long the check took, and outlines that screen's frame
-(blue), relic area (green) and effects area (yellow), so you can see they line up.
+layout.json (for now only Small Jar). While none passes, only a small "waiting for ..." line shows in the corner.
+While one does, a banner says "<screen> detected" with how long the check took, and that screen's frame, relic area
+and effects area are outlined with their names, so you can see they line up.
 Nothing else runs: no OCR, no scoring. Ctrl+Alt+End (or Ctrl+C in the console) quits.
 """
 
@@ -16,27 +16,25 @@ import signal
 import threading
 from pathlib import Path
 
-import numpy as np
-
+from ranni.overlay import open_overlay
 from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, Hotkeys
-from ranni.overlay.setup import COLORS, SCREENS
-from ranni.overlay.window import GREEN, WHITE, Overlay, make_dpi_aware
+from ranni.overlay.setup import SCREENS
+from ranni.overlay.view import BLUE, GREEN, YELLOW, detection_view, status_chip
 from ranni.screen.capture import open_capture
 from ranni.screen.check import FrameCheck
-from ranni.screen.regions import FractionBox, LayoutFile, ScreenLayout, to_pixels
+from ranni.screen.regions import LayoutFile, to_pixels
 
 INTERVAL_MS = 100
 
 
-def show_detection(layout_path: str | Path, capture_kind: str = "auto") -> None:
+def show_detection(layout_path: str | Path, capture_kind: str = "auto", ui: str = "tk") -> None:
     layouts = LayoutFile(layout_path).screens
     if not layouts:
         raise SystemExit(f"No screens set up in {layout_path} yet: run `ranni setup small_jar` first")
     checks = {name: (layout, FrameCheck(layout.frame)) for name, layout in layouts.items()}
-    waiting = "Ranni: waiting for " + " / ".join(SCREENS.get(name, name) for name in checks)
+    waiting = "Ranni test  ·  waiting for " + " / ".join(SCREENS.get(name, name) for name in checks)
 
-    make_dpi_aware()
-    overlay = Overlay(show_text_boxes=False)
+    overlay = open_overlay(ui)  # before capture: it makes the process see real pixels
     capture = open_capture(capture_kind)
     print(f"capture: {capture.name}.  {waiting}.  Ctrl+Alt+End (or Ctrl+C here): quit")
 
@@ -49,32 +47,26 @@ def show_detection(layout_path: str | Path, capture_kind: str = "auto") -> None:
 
     def tick() -> None:
         if stop.is_set():
-            overlay.root.quit()
+            overlay.quit()
             return
         image = capture.grab()
-        overlay.clear()
+        size = (image.shape[1], image.shape[0])
         for name, (layout, check) in checks.items():
             result = check.look(image)
             if result.detected:
-                _draw_detected(overlay, image, SCREENS.get(name, name), layout, result.ms)
+                boxes = [("frame", to_pixels(layout.frame, image), BLUE),
+                         ("relics", to_pixels(layout.relics, image), GREEN),
+                         ("effects", to_pixels(layout.effects, image), YELLOW)]
+                overlay.draw(detection_view(size, SCREENS.get(name, name), boxes, result.ms))
                 break
         else:
-            overlay.badge(waiting, 20, image.shape[0] - 40, 10, WHITE)
-        overlay.root.after(INTERVAL_MS, tick)
+            overlay.draw([status_chip(size, waiting)])
+        overlay.after(INTERVAL_MS, tick)
 
-    overlay.root.after(INTERVAL_MS, tick)
+    overlay.after(INTERVAL_MS, tick)
     try:
-        overlay.root.mainloop()
+        overlay.run()
     finally:
         hotkeys.stop()
         capture.close()
-        overlay.root.destroy()
-
-
-def _draw_detected(overlay: Overlay, image: np.ndarray, title: str, layout: ScreenLayout, ms: float) -> None:
-    boxes: list[FractionBox] = [layout.frame, layout.relics, layout.effects]
-    for box, color in zip(boxes, COLORS):
-        x, y, w, h = to_pixels(box, image)
-        overlay.canvas.create_rectangle(x, y, x + w, y + h, outline=color, width=2)
-    overlay.badge(f"{title} DETECTED    check {ms:.1f} ms", 40, 40, 20, GREEN)
-    overlay.badge("ranni test  |  Ctrl+Alt+End: quit", 40, 100, 11, WHITE)
+        overlay.close()

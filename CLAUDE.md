@@ -31,9 +31,9 @@ Recognize a relic → score it. Scores come from `settings/builds.json`: charact
 6. **Score** (`relics/builds.py`, `Scorer`): one `Build` per character's build, by official text and kind.
 7. **Track** (`screen/tracking.py`, `TileMemory`, session only): remember the selected tile's score by a 12×12 thumbnail of its art plus its neighbours' thumbnails (reading order); recall it on tiles that look the same and have ≥ 1 matching neighbour. Conflicting memories → no label. Handles scrolling, selling and identical-looking relics.
 
-Live mode (`ranni run`, `src/ranni/app.py`, Windows): hotkey thread (Ctrl+Alt+Space live on/off, Ctrl+Alt+End quit; `GetMessageW`, no CPU) → scanner thread (while live: capture → `LiveReader.look` (`src/ranni/reader.py`), every 0.1 s; while off nothing runs, not even the cheap check). LiveReader: cheap check (fails → "waiting" line only) → relics in the relic area → OCR the effects area only when it changed and settled for one frame (else reuse) → score → TileMemory, forgotten after the popup is gone 1 s → overlay on the main thread (Tk polls a queue). Capture is dxcam (DXGI Desktop Duplication), falling back to mss. The overlay is click-through and excluded from capture (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`) so Ranni never detects its own drawings.
+Live mode (`ranni run`, `src/ranni/app.py`, Windows): hotkey thread (Ctrl+Alt+Space live on/off, Ctrl+Alt+End quit; `GetMessageW`, no CPU) → scanner thread (while live: capture → `LiveReader.look` (`src/ranni/reader.py`), every 0.1 s; while off nothing runs, not even the cheap check). LiveReader: cheap check (fails → "waiting" line only) → relics in the relic area → OCR the effects area only when it changed and settled for one frame (else reuse) → score → TileMemory, forgotten after the popup is gone 1 s → overlay on the main thread (the Qt or Tk window polls a queue every 50 ms and draws `live_view(scene)`; Qt draws in real pixels by scaling the painter by 1/devicePixelRatio). Capture is dxcam (DXGI Desktop Duplication), falling back to mss. The overlay is click-through and excluded from capture (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`) so Ranni never detects its own drawings.
 
-**All Windows code (screen/capture.py, screen/windows_ocr.py, overlay/window.py, overlay/hotkeys.py, app.py) was written on macOS and is UNTESTED.** Library APIs were checked against the installed versions' sources/stubs (dxcam 0.3.0, mss 10.2, pywinrt 3.2.1). See TESTING.md.
+**All Windows code (screen/capture.py, screen/windows_ocr.py, overlay/window.py, overlay/qt_window.py, overlay/win32.py, overlay/hotkeys.py, app.py) was written on macOS and is UNTESTED.** Library APIs were checked against the installed versions' sources/stubs (dxcam 0.3.0, mss 10.2, pywinrt 3.2.1). See TESTING.md.
 
 Samples: `End Screen #1` and `Small Jar #1/#3`. Real in-game PNGs of Relic Rites are needed.
 
@@ -59,7 +59,11 @@ src/ranni/
     pattern.py             EffectPattern: every regex detail
     builds.py              Scorer (loads builds.json, checks every entry against the right file and section), Build (one character's build), Score
   overlay/               SHOWING: what the user sees and presses
-    window.py              transparent click-through Tk overlay                  Windows
+    view.py                WHAT to show: Chip / Outline elements with stable ids (live_view, detection_view, status_chip)
+    qt_window.py           Qt overlay (--ui qt): per-pixel alpha, Stage animates by id (fade/rise in, fade out, glide)   Windows
+    window.py              Tk overlay (--ui tk, default for now): the same elements, plainly     Windows
+    win32.py               make_dpi_aware, make_overlay (click-through, no focus, hidden from capture)   Windows
+    __init__.py            OverlayWindow protocol (size/draw/after/run/quit/close), open_overlay(ui)
     draw.py                draw a Scene on a saved image (--debug)
     hotkeys.py             global hotkeys thread                                 Windows
     setup.py               `ranni setup small_jar`: drag frame (snaps), relics and effects boxes live    Windows
@@ -75,7 +79,7 @@ Dependencies go one way: screen/ and relics/ never import each other or overlay/
 
 ## Tech stack
 
-`numpy`, `opencv-python-headless`, `regex` (fuzzy matching), `rapidfuzz` (quick similarity prefilter); Python's built-in `tkinter` for the overlay; on Windows `dxcam` + `mss` (capture) and the `winrt-*` packages (OCR) (platform markers in `pyproject.toml`). Managed with `uv`, Python 3.12: `uv sync` installs the project editable into `.venv/` and provides the `ranni` command.
+`numpy`, `opencv-python-headless`, `regex` (fuzzy matching), `rapidfuzz` (quick similarity prefilter); Python's built-in `tkinter` (overlay `--ui tk`, setup window) and `pyside6-essentials` (overlay `--ui qt`, added 2026-11-30 at the user's request); on Windows `dxcam` + `mss` (capture) and the `winrt-*` packages (OCR) (platform markers in `pyproject.toml`). Managed with `uv`, Python 3.12: `uv sync` installs the project editable into `.venv/` and provides the `ranni` command.
 
 Prefer small, boring dependencies. Ask before adding anything heavy (ML frameworks, GUI toolkits).
 
@@ -98,7 +102,7 @@ Prefer small, boring dependencies. Ask before adding anything heavy (ML framewor
 
 - **Capture:** `dxcam` (DXGI) or `windows-capture` (WGC, can target the game window). Create the capture object when the game is detected, not on hotkey. Avoid `PIL.ImageGrab`, `pyautogui.screenshot`, GDI BitBlt.
 - **Hotkey:** one thread owns a Win32 message loop (`GetMessageW`, sleeps at 0% CPU). Hotkey registered with `hWnd=None` belongs to that thread; register/unregister/`WM_HOTKEY` all on it. `SetTimer(None, 0, 2000, None)` → on `WM_TIMER` check `psutil` for the game process; `RegisterHotKey` (with `MOD_NOREPEAT`) when it appears, `UnregisterHotKey` when gone. Optional stricter mode: `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` (keep a reference to the ctypes callback). On `WM_HOTKEY` push to a `queue.Queue`; scan on another thread. Don't use the `keyboard` library (global low-level hook).
-- **Overlay:** tkinter window, layered + click-through + topmost via `ctypes` (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST`), created hidden at arm time; Tk isn't thread-safe, so the scan thread signals it. Fallback: native layered window via ctypes. Avoid PyQt (idle RAM).
+- **Overlay:** tkinter window, layered + click-through + topmost via `ctypes` (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST`), created hidden at arm time; Tk isn't thread-safe, so the scan thread signals it. PySide6 overlay added as opt-in `--ui qt` (2026-11-30); Tk stays the default until Qt is confirmed live.
 - **DPI:** `user32.SetProcessDpiAwarenessContext(-4)` at startup.
 - **Borderless windowed** mode required.
 - **Launching:** tray app that starts with Windows and arms itself when the game appears; alternative Steam launch option `"C:\path\launch.bat" %command%`.

@@ -34,7 +34,9 @@ To update later: `git pull`, then `uv sync`.
 
 ```powershell
 uv run ranni scan "samples\End Screen #1.jpg" --debug   # one screenshot: tiles, text read, effects, score
-uv run ranni run                                        # live overlay
+uv run ranni setup small_jar                            # once: draw the Small Jar layout over the game
+uv run ranni run                                        # live overlay (Ctrl+Alt+Space on/off)
+uv run ranni run --ui qt                                # the same, with the smoother animated overlay
 ```
 
 `--debug` saves `debug\<image name>\scene.png` with everything drawn on it.
