@@ -48,7 +48,7 @@ src/ranni/
     capture.py             take a screenshot (dxcam / mss)                       Windows
     tiles.py               find_relics (tiles), find_relics_in (inside a relic area, sizes relative to the screen, ~7 ms), find_selected
     ocr.py                 read_text, default_engine, OcrLine, OcrEngine
-    prep.py                white_text: the effects area for OCR as black-on-white text, coloured parts faded, icons blanked (--ocr white, the default; --ocr plain = grey)
+    prep.py                cover_icons: the effects area in grey for OCR, with each effect's icon painted over in the panel colour
     windows_ocr.py         the Windows OCR engine                                Windows
     layout.py              line_below, union (wrapped effects)
     tracking.py            TileMemory: keep scores attached to tiles

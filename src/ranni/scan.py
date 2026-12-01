@@ -45,8 +45,6 @@ class Scene:
     glow: list[float] = field(default_factory=list)  # each tile's border brightness (how find_selected decides)
     deep: bool | None = None  # live mode: whether the relic's name (the first line read) says it's a deep relic
     bullets: list[bool] = field(default_factory=list)  # live mode: for each line, whether an effect's icon is before it
-    ocr_image: np.ndarray | None = None  # live mode: the effects area as prepared for OCR (screen size, before enlarging)
-    read_id: int = 0  # live mode: which read this is (goes up by one per OCR read)
     panel: Box | None = None  # the effects area from layout.json, when known (live mode)
 
 

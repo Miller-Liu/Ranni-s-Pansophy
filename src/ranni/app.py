@@ -33,8 +33,7 @@ WAITING = "Ranni  ·  waiting for Small Jar Bazaar"
 
 
 def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str = "auto",
-        interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk", debug: bool = False,
-        ocr: str = "white") -> None:
+        interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk", debug: bool = False) -> None:
     """debug: also show how Ranni got there (overlay/view.py debug_view), and print every read to the console."""
     overlay = open_overlay(ui)  # before any capture: it makes the process see real pixels
     if not overlay.hidden_from_capture:
@@ -52,7 +51,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     hotkeys.start()
     for error in hotkeys.errors:
         print("warning:", error)
-    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop, results, debug, ocr),
+    scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop, results, debug),
                                daemon=True, name="scanner")
     scanner.start()
     signal.signal(signal.SIGINT, lambda *_: events.put("quit"))  # Ctrl+C in the console
@@ -103,7 +102,7 @@ def _status(timings: dict[str, float]) -> str:
 
 def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str,
                interval: float, live: threading.Event, stop: threading.Event,
-               results: queue.Queue[Scene | str], debug: bool, ocr: str) -> None:
+               results: queue.Queue[Scene | str], debug: bool) -> None:
     capture = engine = reader = None
     try:
         while not stop.is_set():
@@ -118,7 +117,7 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
                         engine = default_engine()
                     except Exception as error:
                         print(f"OCR unavailable ({error}); showing relics only")
-                    reader = LiveReader(layout, engine, manager, scorer, ocr, compare=debug)
+                    reader = LiveReader(layout, engine, manager, scorer)
                 assert reader is not None
                 frame = capture.grab()
                 grabbed = time.perf_counter()

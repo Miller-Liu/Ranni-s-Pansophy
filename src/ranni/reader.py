@@ -30,7 +30,7 @@ from ranni.relics.manager import EffectManager
 from ranni.scan import Scene, find_relic_effects, score_text
 from ranni.screen.check import FrameCheck
 from ranni.screen.layout import has_bullet, join_rows
-from ranni.screen.prep import white_text
+from ranni.screen.prep import cover_icons
 from ranni.screen.ocr import OcrEngine, OcrLine, read_text
 from ranni.screen.regions import ScreenLayout, to_pixels
 from ranni.screen import Box
@@ -38,7 +38,6 @@ from ranni.screen.tiles import border_brightness, find_relics_in, find_selected
 from ranni.screen.tracking import TileMemory
 
 OCR_SCREEN_HEIGHT = 1620  # OCR reads the effects area enlarged as if the screen were this tall (1.5x at 1080p)
-OCR_MODES = ["white", "plain"]  # white: only the white text, icons removed (screen/prep.py); plain: just grey
 # To tell whether the effects area changed, a copy of it shrunk as if the screen were PANEL_SCREEN_HEIGHT tall (text
 # still shows) is compared pixel by pixel: it changed if more than PANEL_CHANGED of its pixels moved by PANEL_PIXEL.
 PANEL_SCREEN_HEIGHT = 360
@@ -48,14 +47,7 @@ FORGET_AFTER = 1.0  # seconds the popup must be gone before its scores are forgo
 
 
 class LiveReader:
-    def __init__(self, layout: ScreenLayout, engine: OcrEngine | None, manager: EffectManager, scorer: Scorer | None,
-                 ocr: str = "white", compare: bool = False):
-        """ocr: how the effects area is prepared for OCR (OCR_MODES). compare: also read it the other way(s) and print
-        both, to see which reads better (debug)."""
-        self.ocr = ocr
-        self.compare = compare
-        self.reads = 0  # OCR reads so far
-        self.prepared: np.ndarray | None = None  # the last image given to OCR in self.ocr's way (before enlarging)
+    def __init__(self, layout: ScreenLayout, engine: OcrEngine | None, manager: EffectManager, scorer: Scorer | None):
         self.layout = layout
         self.check = FrameCheck(layout.frame)
         self.engine = engine
@@ -117,7 +109,7 @@ class LiveReader:
                       panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles))
         if last is not None:  # what was read from the effects area
             scene.effects, scene.score, scene.lines, scene.deep = last.effects, last.score, last.lines, last.deep
-            scene.bullets, scene.ocr_image, scene.read_id = last.bullets, last.ocr_image, last.read_id
+            scene.bullets = last.bullets
         return scene
 
     def _selected(self, image: np.ndarray, tiles: list[Box]) -> int | None:
@@ -150,29 +142,24 @@ class LiveReader:
     def _read_panel(self, image: np.ndarray) -> Scene:
         """OCR the effects area and score what it says. Only effects, score and lines of the result are used."""
         h, w = image.shape[:2]
-        lines = self._ocr(image, self.ocr)
-        if self.compare:
-            for mode in OCR_MODES:
-                if mode != self.ocr:
-                    print(f"  OCR {self.ocr:>5}: {[line.text for line in lines]}")
-                    print(f"  OCR {mode:>5}: {[line.text for line in self._ocr(image, mode)]}", flush=True)
+        lines = self._ocr(image)
         bullets = [line.box is not None and has_bullet(image, line.box) for line in lines]
         effects, deep = find_relic_effects(lines, self.manager, bullets)
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
-        self.reads += 1
         return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None,
-                     bullets=bullets, ocr_image=self.prepared, read_id=self.reads)
+                     bullets=bullets)
 
-    def _ocr(self, image: np.ndarray, mode: str) -> list[OcrLine]:
-        """The lines of text in the effects area, in screen pixels, pieces of one row joined (screen/layout.py)."""
+    def _ocr(self, image: np.ndarray) -> list[OcrLine]:
+        """
+        The lines of text in the effects area, in screen pixels, pieces of one row joined (screen/layout.py).
+        OCR reads it in grey, with the effects' icons covered (screen/prep.py), enlarged a little.
+        """
         if self.engine is None:
             return []
         h = image.shape[0]
         x0, y0, bw, bh = to_pixels(self.layout.effects, image)
         part = image[y0:y0 + bh, x0:x0 + bw]
-        prepared = white_text(part, h) if mode == "white" else cv2.cvtColor(part, cv2.COLOR_BGR2GRAY)
-        if mode == self.ocr:
-            self.prepared = prepared
+        prepared = cover_icons(part, h)
         f = max(1.0, OCR_SCREEN_HEIGHT / h)
         if f > 1.0:
             prepared = cv2.resize(prepared, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)

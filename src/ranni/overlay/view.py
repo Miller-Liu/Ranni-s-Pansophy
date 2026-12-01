@@ -10,9 +10,7 @@ Positions and sizes are in screen pixels (the same pixels as the captured frames
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-
-import numpy as np
+from dataclasses import dataclass
 
 from ranni.relics.builds import Score
 from ranni.scan import Scene, score_text, summary
@@ -59,19 +57,7 @@ class Outline:
     dashed: bool = False
 
 
-@dataclass(frozen=True)
-class Picture:
-    """A grey image (debug: what OCR is given). Compared by version, not pixel by pixel."""
-
-    id: str
-    x: int  # where the picture is pinned, see anchor
-    y: int
-    pixels: np.ndarray = field(compare=False, hash=False)  # 2D, 0-255, drawn at this size
-    version: int = 0  # a new image gets a new version
-    anchor: str = "nw"  # nw, ne, sw, se
-
-
-Element = Chip | Outline | Picture
+Element = Chip | Outline
 
 
 def live_view(scene: Scene, status: str, show_text_boxes: bool = False) -> list[Element]:
@@ -167,13 +153,6 @@ def debug_view(scene: Scene, layout: ScreenLayout) -> list[Element]:
         elements.append(Outline(f"dbg-line-{i}", (x, y, w, h), color, 1))
         elements.append(Chip(f"dbg-num-{i}", x - round(4 * s), y + h // 2, str(i + 1), round(11 * s), color,
                              anchor="e"))
-
-    if scene.ocr_image is not None:  # exactly what OCR was given, bottom-right
-        right, bottom = scene.size[0] - round(16 * s), scene.size[1] - round(16 * s)
-        picture = scene.ocr_image
-        elements.append(Picture("dbg-ocr-image", right, bottom, picture, scene.read_id, anchor="se"))
-        elements.append(Chip("dbg-ocr-label", right, bottom - picture.shape[0] - round(6 * s),
-                             "what OCR reads", round(12 * s), TEXT, anchor="se"))
 
     right, top = scene.size[0] - round(16 * s), round(16 * s)
     elements.append(Chip("dbg-head", right, top, debug_header(scene), round(14 * s), TEXT, anchor="ne", border=True))
