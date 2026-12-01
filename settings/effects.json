@@ -286,7 +286,7 @@
 		},
 		{
 			"name": "Improved throwable damage",
-			"pattern": "Improved (?P<item>Throwing Pot|Throwing Knife|Throwing Stone|Perfuming Arts)",
+			"pattern": "Improved (?P<item>Throwing Pot Damage|Throwing Knife Damage|Throwing Stone Damage|Perfuming Arts)",
 			"stackable": true,
 			"description": "Increases @item damage by 1.15x"
 		},
@@ -305,8 +305,8 @@
 			"note": "School names are from memory; check the exact wording in game"
 		},
 		{
-			"name": "Improves roar and breath attacks",
-			"pattern": "Improves Roar and Breath attacks",
+			"name": "Improved roar and breath attacks",
+			"pattern": "Improved Roar & Breath attacks",
 			"stackable": true,
 			"description": "Increases roar / breath damage by 1.15x.",
 			"note": "Does not work for Raider character skill."
@@ -437,7 +437,7 @@
 		},
 		{
 			"name": "HP restored when using cured meats, boluses, etc.",
-			"pattern": "HP restored when using cured meats, medicinal boluses, etc\\.",
+			"pattern": "HP restored when using medicinal boluses, etc.",
 			"stackable": false,
 			"description": "Restores 50 HP on consumption"
 		},
