@@ -141,6 +141,17 @@ def debug_view(scene: Scene, layout: ScreenLayout) -> list[Element]:
     elements = layout_outlines(scene.size, layout)
     for i, box in enumerate(scene.tiles):
         elements.append(Outline(f"dbg-tile-{i}", box, MUTED, 1))
+    selected_place = scene.places[scene.selected] if scene.selected is not None and scene.places else None
+    for i, ((x, y, w, h), place) in enumerate(zip(scene.tiles, scene.places)):  # where each tile is in the memory
+        elements.append(Chip(f"dbg-place-{i}", x + w // 2, y - round(6 * s), f"#{place}", round(12 * s),
+                             GOLD if place == selected_place else TEXT, anchor="s"))
+    left, top = round(16 * s), round(130 * s)  # the memory, left to right, top-left of the screen
+    elements.append(Chip("dbg-mem-head", left, top, memory_header(scene), round(14 * s), TEXT, border=True))
+    for place, (name, label, effects) in enumerate(scene.memory):
+        color = GOLD if place == selected_place else TEXT if name or effects else MUTED
+        text = f"#{place}   {name or 'not read yet'}" + (f"   ·   {label}" if label else "")
+        elements.append(Chip(f"dbg-mem-{place}", left, top + round((36 + 40 * place) * s), text, round(13 * s), color,
+                             note=" / ".join(effects), note_size=0.8))
     for i, ((x, y, w, h), glow) in enumerate(zip(scene.tiles, scene.glow)):  # how find_selected decides
         elements.append(Chip(f"dbg-glow-{i}", x + w // 2, y + h + round(18 * s), f"glow {glow:.0f}", round(11 * s),
                              GOLD if i == scene.selected else MUTED, anchor="n"))
@@ -160,6 +171,12 @@ def debug_view(scene: Scene, layout: ScreenLayout) -> list[Element]:
         elements.append(Chip(f"dbg-row-{i}", right, top + round((36 + 44 * i) * s), f"{i + 1}   {read}",
                              round(14 * s), color, anchor="ne", note=result, note_size=0.85))
     return elements
+
+
+def memory_header(scene: Scene) -> str:
+    read = sum(1 for name, _, effects in scene.memory if name or effects)
+    lost = "   ·   lost track (the visible relics don't line up)" if scene.tiles and not scene.places else ""
+    return f"Memory: {len(scene.memory)} relics seen, {read} read{lost}"
 
 
 def debug_header(scene: Scene) -> str:
@@ -204,6 +221,11 @@ def debug_report(scene: Scene) -> str:
     lines = [f"--- {debug_header(scene)}"]
     for i, (read, result, _) in enumerate(debug_rows(scene)):
         lines.append(f"  {i + 1:>2}  {read!r}\n        {result}")
+    selected = scene.places[scene.selected] if scene.selected is not None and scene.places else None
+    lines.append(f"  {memory_header(scene)}")
+    for place, (name, label, _) in enumerate(scene.memory):
+        mark = "->" if place == selected else "  "
+        lines.append(f"   {mark} #{place:<2} {name or '(not read yet)'}" + (f"   {label}" if label else ""))
     return "\n".join(lines)
 
 

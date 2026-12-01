@@ -45,6 +45,9 @@ class Scene:
     glow: list[float] = field(default_factory=list)  # each tile's border brightness (how find_selected decides)
     deep: bool | None = None  # live mode: whether the relic's name (the first line read) says it's a deep relic
     bullets: list[bool] = field(default_factory=list)  # live mode: for each line, whether an effect's icon is before it
+    places: list[int] = field(default_factory=list)  # live mode: each tile's place in the remembered row (#0 = leftmost)
+    memory: list[tuple[str, str, list[str]]] = field(default_factory=list)  # live mode: the remembered row, left to
+    # right: each relic's name, score label and effects ("" and [] until it was read)
     panel: Box | None = None  # the effects area from layout.json, when known (live mode)
 
 

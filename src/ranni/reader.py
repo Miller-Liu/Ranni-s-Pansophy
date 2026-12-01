@@ -34,8 +34,8 @@ from ranni.screen.prep import cover_icons
 from ranni.screen.ocr import OcrEngine, OcrLine, read_text
 from ranni.screen.regions import ScreenLayout, to_pixels
 from ranni.screen import Box
-from ranni.screen.tiles import border_brightness, find_relics_in, find_selected
-from ranni.screen.tracking import TileMemory
+from ranni.screen.tiles import border_brightness, even_out, find_relics_in, find_selected
+from ranni.screen.tracking import RowMemory, fingerprints
 
 OCR_SCREEN_HEIGHT = 1620  # OCR reads the effects area enlarged as if the screen were this tall (1.5x at 1080p)
 # To tell whether the effects area changed, a copy of it shrunk as if the screen were PANEL_SCREEN_HEIGHT tall (text
@@ -53,7 +53,7 @@ class LiveReader:
         self.engine = engine
         self.manager = manager
         self.scorer = scorer
-        self.memory = TileMemory()
+        self.row = RowMemory()  # the row of relics, and what each one turned out to be
         self.previous: np.ndarray | None = None  # the effects area's thumbnail on the last frame
         self.read: tuple[np.ndarray, Scene] | None = None  # the thumbnail of the panel last read, and what was read
         self.read_from: Box | None = None  # the selected tile when it was read
@@ -78,7 +78,7 @@ class LiveReader:
             return None
         self.gone_since = None
 
-        tiles = find_relics_in(image, self.layout.relics)
+        tiles = even_out(find_relics_in(image, self.layout.relics))
         selected = self._selected(image, tiles)
         lap("relics")
 
@@ -97,16 +97,20 @@ class LiveReader:
         self.previous = panel
         lap(step)
 
-        thumbs = self.memory.thumbnails(image, tiles)
-        if fresh and last is not None and last.score is not None and selected is not None:
-            self.memory.remember(thumbs, selected, score_text(last.score))
-        labels = self.memory.recall(thumbs)
+        places = self.row.place(fingerprints(image, tiles))  # where each visible tile is in the remembered row
+        if fresh and last is not None and selected is not None and places is not None:
+            name = last.lines[0].text if last.lines else ""
+            label = score_text(last.score) if last.score is not None else ""
+            self.row.remember(places[selected], name, [e.match.official_text for e in last.effects], label)
+        labels = {i: self.row.relics[p].label for i, p in enumerate(places or []) if self.row.relics[p].label}
         lap("track")
 
         timings["total"] = sum(timings.values())
         h, w = image.shape[:2]
         scene = Scene((w, h), tiles, selected, None, [], None, labels, [], timings,
                       panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles))
+        scene.places = places or []
+        scene.memory = [(r.name, r.label, r.effects) for r in self.row.relics]
         if last is not None:  # what was read from the effects area
             scene.effects, scene.score, scene.lines, scene.deep = last.effects, last.score, last.lines, last.deep
             scene.bullets = last.bullets
@@ -130,7 +134,7 @@ class LiveReader:
         if self.gone_since is None:
             self.gone_since = now
         elif now - self.gone_since >= FORGET_AFTER:
-            self.memory.forget()
+            self.row.forget()
             self.previous = self.read = self.read_from = self.selected = None
 
     def _panel_thumbnail(self, image: np.ndarray) -> np.ndarray:

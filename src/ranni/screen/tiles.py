@@ -49,6 +49,19 @@ def find_relics_in(image: np.ndarray, box: FractionBox) -> list[Box]:
     return [(x + x0, y + y0, bw, bh) for x, y, bw, bh in found]
 
 
+def even_out(tiles: list[Box]) -> list[Box]:
+    """
+    The tiles of one row of relics are all the same size and in line, but each is found a few pixels off (and now
+    and then noticeably smaller). Give every tile the row's typical size and height, around its own middle, so the
+    same relic always gets the same box wherever it shows (tracking compares what's inside).
+    """
+    if len(tiles) < 2:
+        return tiles
+    size = int(np.median([max(w, h) for _, _, w, h in tiles]))
+    middle_y = int(np.median([y + h / 2 for _, y, _, h in tiles]))
+    return [(round(x + w / 2 - size / 2), round(middle_y - size / 2), size, size) for x, _, w, _ in tiles]
+
+
 def find_relics(image: np.ndarray, work_height: int = WORK_HEIGHT,
                 min_size: float = MIN_SIZE, max_size: float = MAX_SIZE) -> list[Box]:
     """
