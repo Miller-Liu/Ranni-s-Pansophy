@@ -92,7 +92,8 @@ def find_relic_effects(lines: list[OcrLine], manager: EffectManager,
     A deep relic's name says so ("Deep ..."), and then every line is looked up in deep_effects.json only (curses
     included); otherwise in effects.json only. Returns the effects and whether the relic is deep.
     bullets: for each line, whether it has an effect's icon in front of it (screen/layout.py has_bullet). Then a line
-    with an icon starts an effect and lines without one continue it, however far apart they are.
+    with an icon starts an effect and lines without one continue it. Without bullets (`ranni scan`), lines are joined
+    by how close they are instead.
     """
     deep = bool(lines) and is_deep_name(lines[0].text)
     if bullets is None:
@@ -103,32 +104,25 @@ def find_relic_effects(lines: list[OcrLine], manager: EffectManager,
 def _find_bulleted_effects(lines: list[OcrLine], manager: EffectManager, deep: bool,
                            bullets: list[bool]) -> list[FoundEffect]:
     """
-    Effects by their icons: each line with an icon starts one, and the lines below it without an icon are its
-    continuation. A line OCR read with the icon in it, as a stray symbol in front ("© Vigor +2"), also starts one.
-    If a group of lines matches no effect (an icon missed, or not seen), its lines are tried the usual way instead.
+    Effects by their icons: a line with an icon in front starts an effect, and the lines below it without one are the
+    rest of it (an effect that wraps onto two or more lines). Each group is looked up once, as one text; a group that
+    matches nothing is just not an effect (like the relic's name), with no second guesses.
     """
     groups: list[list[int]] = []
     for i in sorted(range(len(lines)), key=lambda i: lines[i].y):
-        starts = bullets[i] or regex.match(r"[^A-Za-z\[]", lines[i].text.strip()) is not None
-        if starts or not groups:
+        if bullets[i] or not groups:
             groups.append([i])
         else:
             groups[-1].append(i)
 
     found: list[FoundEffect] = []
-    leftover: set[int] = set()
     for group in groups:
         match = manager.match(" ".join(lines[i].text for i in group), deep)
-        if match is None:
-            leftover.update(group)
-            continue
-        box = None
-        for i in group:
-            box = union(box, lines[i].box)
-        found.append(FoundEffect(match, box, tuple(group)))
-    if leftover:
-        found += _find_effects(lines, manager, deep, only=leftover)
-    found.sort(key=lambda e: lines[e.lines[0]].y)
+        if match is not None:
+            box = None
+            for i in group:
+                box = union(box, lines[i].box)
+            found.append(FoundEffect(match, box, tuple(group)))
     return found
 
 
@@ -151,20 +145,19 @@ def find_effects(lines: list[OcrLine], manager: EffectManager) -> list[FoundEffe
     return found
 
 
-def _find_effects(lines: list[OcrLine], manager: EffectManager, deep: bool | None,
-                  only: set[int] | None = None) -> list[FoundEffect]:
+def _find_effects(lines: list[OcrLine], manager: EffectManager, deep: bool | None) -> list[FoundEffect]:
     """
-    Every effect in the lines (only: just these lines, by index). A line with another line right below it may be an effect that wraps onto two lines,
+    Every effect in the lines, for `ranni scan` (live mode groups lines by their icons instead). A line with another line right below it may be an effect that wraps onto two lines,
     so the two joined are tried first; then the line alone. Joined first, so the first half of a long effect can't be
     taken for a shorter effect that looks like it.
     """
     found: list[FoundEffect] = []
     used: set[int] = set()
     for i, line in enumerate(lines):
-        if i in used or (only is not None and i not in only):
+        if i in used:
             continue
         j = line_below(lines, i)
-        if j is not None and j not in used and (only is None or j in only):
+        if j is not None and j not in used:
             match = manager.match(f"{line.text} {lines[j].text}", deep)
             if match is not None:
                 found.append(FoundEffect(match, union(line.box, lines[j].box), (i, j)))
