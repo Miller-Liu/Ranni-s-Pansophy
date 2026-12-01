@@ -50,8 +50,8 @@
 			"note": "Does not work with \"Starting Armament Inflict Status\""
 		},
 		{
-			"name": "Stating armament inflict status",
-			"pattern": "Stating armament inflicts (?P<status>Poison|Blood Loss|Frostbite) status",
+			"name": "Starting armament inflict status",
+			"pattern": "Starting armament inflicts (?P<status>Poison|Blood Loss|Frostbite) status",
 			"stackable": false,
 			"description": {
 				"blood loss": "Decreases starting weapon's damage by 0.85x and adds 25 blood loss buildup",
