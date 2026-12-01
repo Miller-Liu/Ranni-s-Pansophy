@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("scan", help="scan one screenshot file")
     p.add_argument("image", type=Path)
+    p.add_argument("--ocr", choices=["white", "plain"], default="white",
+                   help="how the effects area is prepared for OCR: white (only white text, icons removed) or plain")
     p.add_argument("--debug", action="store_true", help="save debug/<name>/scene.png with everything drawn")
 
     p = sub.add_parser("setup", help="draw where things are on a screen, live over the game (Windows)")
@@ -46,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--interval", type=float, default=0.1, help="seconds between looks at the screen while live")
     p.add_argument("--ui", choices=UIS, default="tk", help="overlay window: tk (plain) or qt (smooth, animated)")
     p.add_argument("--text-boxes", action="store_true", help="outline every line of text OCR found")
+    p.add_argument("--ocr", choices=["white", "plain"], default="white",
+                   help="how the effects area is prepared for OCR: white (only white text, icons removed) or plain")
     p.add_argument("--debug", action="store_true",
                    help="show how Ranni got its answer (layout, relics, OCR lines, matches, points) and print each read")
 
@@ -79,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
         layout = LayoutFile(args.layout).screens.get("small_jar")
         if layout is None:
             raise SystemExit(f"No Small Jar layout in {args.layout} yet: run `ranni setup small_jar` first")
-        run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui, args.debug)
+        run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui, args.debug, args.ocr)
         return 0
     return _scan_file(args, manager, scorer)
 

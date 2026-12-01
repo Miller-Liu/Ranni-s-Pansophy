@@ -28,8 +28,8 @@ class OcrEngine(Protocol):
 
 
 def read_text(image: np.ndarray, engine: OcrEngine) -> list[OcrLine]:
-    """Every line of text in a BGR image, top to bottom, with boxes in the image's pixels."""
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    """Every line of text in a BGR (or already grey) image, top to bottom, with boxes in the image's pixels."""
+    gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     f = min(1.0, engine.max_height / max(gray.shape))  # shrink only if the engine requires it
     if f < 1.0:
         gray = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
