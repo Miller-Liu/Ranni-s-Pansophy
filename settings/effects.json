@@ -286,7 +286,7 @@
 		},
 		{
 			"name": "Improved throwable damage",
-			"pattern": "Improved (?P<item>Throwing Pot|Throwing Knife|Throwing Stone|Perfuming Arts) Damage",
+			"pattern": "Improved (?P<item>Throwing Pot|Throwing Knife|Throwing Stone|Perfuming Arts)",
 			"stackable": true,
 			"description": "Increases @item damage by 1.15x"
 		},
