@@ -51,7 +51,10 @@ This tests Windows OCR. If it fails, this is the most likely place: send the err
 3. Press **Ctrl+Alt+Space**. Away from the popup only a small "waiting for Small Jar Bazaar" line shows. In it:
    - a gold glow on the selected relic, and a score hanging under each relic you have visited (X: ruled out)
    - points next to each recognized effect, and a score card above the effects area's right end
-   - bottom-left status line with timings per step (check / relics / read or reuse / ...)
+   - a number above each relic (1 = the leftmost relic seen), and left of the popup the relic list: every relic
+     seen with that number, its name, score and effects (bullets) once read, "not read yet" otherwise. The selected
+     one is gold. A long list keeps the relics around the selected one ("n more before / after")
+   - bottom-left status line: how long a frame takes (`--debug`: each step: check / relics / read or reuse / ...)
    - `--text-boxes` also outlines every line OCR read
 4. **Ctrl+Alt+Space** again turns it off. **Ctrl+Alt+End** (or Ctrl+C in the terminal) quits.
 

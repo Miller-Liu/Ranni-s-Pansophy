@@ -77,9 +77,9 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
             if isinstance(latest, str):
                 overlay.draw([status_chip(overlay.size(), latest)])  # not detected: only the status line
             elif debug:
-                overlay.draw(live_view(latest, _status(latest.timings)) + debug_view(latest, layout))
+                overlay.draw(live_view(latest, _status(latest.timings, True)) + debug_view(latest, layout))
             else:
-                overlay.draw(live_view(latest, _status(latest.timings), show_text_boxes))
+                overlay.draw(live_view(latest, _status(latest.timings, False), show_text_boxes))
         overlay.after(50 if live.is_set() else 200, tick)
 
     print("Ranni is running.  Ctrl+Alt+Space: live overlay on/off   Ctrl+Alt+End (or Ctrl+C): quit")
@@ -94,10 +94,13 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
         overlay.close()
 
 
-def _status(timings: dict[str, float]) -> str:
-    """The status line while the popup is showing: how long each step took."""
+def _status(timings: dict[str, float], detailed: bool) -> str:
+    """The status line while the popup is showing: how long a frame took (detailed: each step too)."""
+    total = timings.get("total", 0)
+    if not detailed:
+        return f"Ranni  ·  {total:.0f} ms  ·  Ctrl+Alt+Space: off"
     parts = [f"{step} {ms:.1f}" if ms < 10 else f"{step} {ms:.0f}" for step, ms in timings.items() if step != "total"]
-    return f"Ranni  ·  {'  '.join(parts)}  ·  total {timings.get('total', 0):.0f} ms  ·  Ctrl+Alt+Space: off"
+    return f"Ranni  ·  {'  '.join(parts)}  ·  total {total:.0f} ms  ·  Ctrl+Alt+Space: off"
 
 
 def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str,

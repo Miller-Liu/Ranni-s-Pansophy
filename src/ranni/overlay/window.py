@@ -15,8 +15,10 @@ from __future__ import annotations
 import ctypes
 from collections.abc import Callable
 from ctypes import wintypes
+from tkinter import font as tkfont
 
-from ranni.overlay.view import GOLD, Chip, Element, Outline
+from ranni.overlay.card import layout_card
+from ranni.overlay.view import GOLD, Card, Chip, Element, Outline
 from ranni.overlay.win32 import make_dpi_aware, make_overlay
 
 TRANSPARENT = "#010101"  # this exact color becomes see-through
@@ -47,6 +49,7 @@ class TkOverlay:
         user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
         self.hidden_from_capture = make_overlay(user32.GetAncestor(self.root.winfo_id(), GA_ROOT))
         self._shown: list[Element] = []
+        self._fonts: dict[tuple[int, bool], tkfont.Font] = {}
 
     def size(self) -> tuple[int, int]:
         return self.width, self.height
@@ -66,6 +69,26 @@ class TkOverlay:
         for element in elements:
             if isinstance(element, Chip):
                 self._chip(element)
+            elif isinstance(element, Card):
+                self._card(element)
+
+    def _font(self, size: int, bold: bool) -> tkfont.Font:
+        font = self._fonts.get((size, bold))
+        if font is None:
+            font = self._fonts[(size, bold)] = tkfont.Font(
+                root=self.root, family=FONT, size=-max(8, size), weight="bold" if bold else "normal")
+        return font
+
+    def _card(self, card: Card) -> None:
+        layout = layout_card(card, lambda text, size, bold: self._font(size, bold).measure(text),
+                             lambda size, bold: (self._font(size, bold).metrics("ascent"),
+                                                 self._font(size, bold).metrics("linespace")))
+        self.canvas.create_rectangle(card.x, card.y, card.x + layout.width, card.y + layout.height, fill=PLATE,
+                                     outline="#4a4334")
+        for text in layout.texts:  # Tk places text by its top, not its baseline
+            font = self._font(text.size, text.bold)
+            self.canvas.create_text(card.x + text.x, card.y + text.y - font.metrics("ascent"), text=text.text,
+                                    anchor="nw", fill=text.color, font=font)
 
     def _chip(self, chip: Chip) -> None:
         text = chip.text + (f"\n{chip.note}" if chip.note else "")

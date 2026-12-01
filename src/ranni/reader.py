@@ -108,7 +108,8 @@ class LiveReader:
         timings["total"] = sum(timings.values())
         h, w = image.shape[:2]
         scene = Scene((w, h), tiles, selected, None, [], None, labels, [], timings,
-                      panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles))
+                      panel=to_pixels(self.layout.effects, image), frame=to_pixels(self.layout.frame, image),
+                      glow=border_brightness(image, tiles))
         scene.places = places or []
         scene.memory = [(r.name, r.label, r.effects) for r in self.row.relics]
         if last is not None:  # what was read from the effects area

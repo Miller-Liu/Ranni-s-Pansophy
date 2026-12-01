@@ -57,7 +57,61 @@ class Outline:
     dashed: bool = False
 
 
-Element = Chip | Outline
+@dataclass(frozen=True)
+class Line:
+    """One line of a Card. Long text wraps onto more lines within the card's width."""
+
+    text: str
+    size: int  # text height in pixels
+    color: str
+    bold: bool = False
+    marker: str = ""  # a short text in front (a number, a bullet), drawn at indent; the text starts hang after it,
+    indent: int = 0  # so wrapped rows line up under the text, not under the marker. In pixels.
+    hang: int = 0
+    aside: str = ""  # a short text at the right end of the line (like a score)
+    aside_color: str = TEXT
+    gap: int = 0  # extra space above the line, in pixels
+    group: int = -1  # lines with the same group (>= 0) are shown or left out together, see Card.max_height
+
+
+@dataclass(frozen=True)
+class Card:
+    """A dark plate of a fixed width holding lines of text, which wrap to fit."""
+
+    id: str
+    x: int  # the top-left corner
+    y: int
+    width: int
+    lines: tuple[Line, ...]
+    max_height: int = 0  # 0: no limit. Otherwise, if the lines don't fit, whole groups are left out, starting with
+    focus: int = 0  # the ones farthest from this group, and a muted "n more" line says how many are hidden
+
+
+Element = Chip | Outline | Card
+
+
+def visible_groups(heights: dict[int, float], focus: int, room: float) -> set[int]:
+    """
+    Which groups of a Card fit in this much room (heights: each group's height), keeping the focus group and the ones
+    closest to it. Both overlay windows use this, each with its own text measurements.
+    """
+    order = sorted(heights)
+    if not order or sum(heights.values()) <= room:
+        return set(order)
+    lo = hi = order.index(focus) if focus in heights else 0
+    used = heights[order[lo]]
+    grew = True
+    while grew:  # grow outwards one group at a time, the next one first, then the one before; a side stops at the
+        grew = False  # first group that doesn't fit, so what's shown is one unbroken stretch
+        if hi + 1 < len(order) and used + heights[order[hi + 1]] <= room:
+            hi += 1
+            used += heights[order[hi]]
+            grew = True
+        if lo > 0 and used + heights[order[lo - 1]] <= room:
+            lo -= 1
+            used += heights[order[lo]]
+            grew = True
+    return set(order[lo:hi + 1])
 
 
 def live_view(scene: Scene, status: str, show_text_boxes: bool = False) -> list[Element]:
@@ -73,6 +127,13 @@ def live_view(scene: Scene, status: str, show_text_boxes: bool = False) -> list[
         if label is not None:  # hanging on the tile's bottom edge, like a medal, so it doesn't cover the art
             elements.append(Chip(f"tile-{i}", x + w // 2, y + h, label, round(20 * s), _label_color(label),
                                  anchor="center", border=selected))
+    selected_place = _selected_place(scene)
+    for i, ((x, y, w, h), place) in enumerate(zip(scene.tiles, scene.places)):  # the tile's number in the relic list
+        elements.append(Chip(f"place-{i}", x + w // 2, y - round(5 * s), str(place + 1), round(13 * s),
+                             GOLD if place == selected_place else MUTED, anchor="s", plate=False, quiet=True))
+    card = memory_card(scene)
+    if card is not None:
+        elements.append(card)
 
     if show_text_boxes:
         for i, line in enumerate(scene.lines):
@@ -97,6 +158,52 @@ def live_view(scene: Scene, status: str, show_text_boxes: bool = False) -> list[
 
     elements.append(status_chip(scene.size, status))
     return elements
+
+
+def memory_card(scene: Scene) -> Card | None:
+    """
+    The relic list: every relic Ranni has seen in the row, left to right, numbered like the tiles. A read relic shows
+    its name, score and effects (one bullet each); the others say "not read yet". It sits in the space left of the
+    popup, from the popup's top down to its bottom; if it's too long for that, the relics around the selected one stay.
+    """
+    if not scene.memory or scene.frame is None:
+        return None
+    s = scene.size[1] / 1080
+    fx, fy, _, fh = scene.frame
+    margin, gap = round(24 * s), round(20 * s)
+    width = fx - margin - gap
+    if width < 160 * s:  # no room left of the popup (a very narrow screen)
+        return None
+    selected = _selected_place(scene)
+    name_size, effect_size = round(15 * s), round(13 * s)
+    column = round(26 * s)  # the numbers' column; effects start where the names do
+
+    read = sum(1 for name, _, effects in scene.memory if name or effects)
+    head = f"Relics  ·  {read} of {len(scene.memory)} read"
+    if scene.tiles and not scene.places:
+        head += "  ·  lost track"
+    lines = [Line(head, round(13 * s), RED if scene.tiles and not scene.places else MUTED)]
+    for place, (name, label, effects) in enumerate(scene.memory):
+        here = place == selected
+        top = round(10 * s)
+        if not (name or effects):
+            lines.append(Line("not read yet", name_size, GOLD if here else MUTED, marker=str(place + 1), hang=column,
+                              gap=top, group=place))
+            continue
+        lines.append(Line(name or "unnamed relic", name_size, GOLD if here else TEXT, bold=True, marker=str(place + 1),
+                          hang=column, aside=label, aside_color=_label_color(label) if label else MUTED, gap=top,
+                          group=place))
+        for effect in effects:
+            lines.append(Line(effect, effect_size, TEXT if here else MUTED, marker="•", indent=column,
+                              hang=round(12 * s), gap=round(3 * s), group=place))
+    return Card("memory", margin, fy, width, tuple(lines), max_height=fh, focus=selected if selected is not None else 0)
+
+
+def _selected_place(scene: Scene) -> int | None:
+    """Where the selected tile is in the remembered row (0 = the leftmost relic seen)."""
+    if scene.selected is None or scene.selected >= len(scene.places):
+        return None
+    return scene.places[scene.selected]
 
 
 def status_chip(size: tuple[int, int], text: str) -> Chip:
@@ -133,25 +240,14 @@ def layout_outlines(size: tuple[int, int], layout: ScreenLayout) -> list[Element
 
 def debug_view(scene: Scene, layout: ScreenLayout) -> list[Element]:
     """
-    Debug (`ranni run --debug`): how Ranni got to its answer. The layout boxes, every relic found, every line OCR read
-    (green: part of an effect, red: matched nothing) with its number, and a panel in the top-right corner listing each
-    line: what OCR read, the effect it was matched to, and its points.
+    Debug (`ranni run --debug`, drawn on top of live_view): how Ranni got to its answer. The layout boxes, every relic
+    found and its glow, every line OCR read (green: part of an effect, red: matched nothing) with its number, and a
+    panel in the top-right corner listing each line: what OCR read, the effect it was matched to, and its points.
     """
     s = scene.size[1] / 1080
     elements = layout_outlines(scene.size, layout)
     for i, box in enumerate(scene.tiles):
         elements.append(Outline(f"dbg-tile-{i}", box, MUTED, 1))
-    selected_place = scene.places[scene.selected] if scene.selected is not None and scene.places else None
-    for i, ((x, y, w, h), place) in enumerate(zip(scene.tiles, scene.places)):  # where each tile is in the memory
-        elements.append(Chip(f"dbg-place-{i}", x + w // 2, y - round(6 * s), f"#{place}", round(12 * s),
-                             GOLD if place == selected_place else TEXT, anchor="s"))
-    left, top = round(16 * s), round(130 * s)  # the memory, left to right, top-left of the screen
-    elements.append(Chip("dbg-mem-head", left, top, memory_header(scene), round(14 * s), TEXT, border=True))
-    for place, (name, label, effects) in enumerate(scene.memory):
-        color = GOLD if place == selected_place else TEXT if name or effects else MUTED
-        text = f"#{place}   {name or 'not read yet'}" + (f"   ·   {label}" if label else "")
-        elements.append(Chip(f"dbg-mem-{place}", left, top + round((36 + 40 * place) * s), text, round(13 * s), color,
-                             note=" / ".join(effects), note_size=0.8))
     for i, ((x, y, w, h), glow) in enumerate(zip(scene.tiles, scene.glow)):  # how find_selected decides
         elements.append(Chip(f"dbg-glow-{i}", x + w // 2, y + h + round(18 * s), f"glow {glow:.0f}", round(11 * s),
                              GOLD if i == scene.selected else MUTED, anchor="n"))
@@ -221,11 +317,11 @@ def debug_report(scene: Scene) -> str:
     lines = [f"--- {debug_header(scene)}"]
     for i, (read, result, _) in enumerate(debug_rows(scene)):
         lines.append(f"  {i + 1:>2}  {read!r}\n        {result}")
-    selected = scene.places[scene.selected] if scene.selected is not None and scene.places else None
+    selected = _selected_place(scene)
     lines.append(f"  {memory_header(scene)}")
     for place, (name, label, _) in enumerate(scene.memory):
         mark = "->" if place == selected else "  "
-        lines.append(f"   {mark} #{place:<2} {name or '(not read yet)'}" + (f"   {label}" if label else ""))
+        lines.append(f"   {mark} {place + 1:>2}  {name or '(not read yet)'}" + (f"   {label}" if label else ""))
     return "\n".join(lines)
 
 

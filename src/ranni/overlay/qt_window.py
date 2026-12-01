@@ -29,7 +29,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
-from ranni.overlay.view import GOLD, MUTED, Chip, Element, Outline
+from ranni.overlay.card import CardLayout, layout_card
+from ranni.overlay.view import GOLD, MUTED, Card, Chip, Element, Outline
 
 APPEAR = 0.18  # seconds to fade in
 LEAVE = 0.16  # seconds to fade out
@@ -39,6 +40,7 @@ MIN_MOVE = 4  # px: smaller moves (detection jitter) jump instead of gliding
 RISE = 0.35  # a chip rises this much of its text height while fading in
 SERIF = ["Palatino Linotype", "Book Antiqua", "Georgia", "Times New Roman"]  # the first one installed is used
 PLATE = QColor(14, 16, 22, 215)  # the chips' dark plate
+CARD = QColor(14, 16, 22, 240)  # the cards' plate: more solid, as the game's own text may be under it
 SHADOW = QColor(0, 0, 0, 80)
 
 Geometry = tuple[float, ...]  # a chip's (x, y) or an outline's (x, y, w, h)
@@ -56,7 +58,7 @@ def _since(opacity: float) -> float:
 
 
 def _geometry(element: Element) -> Geometry:
-    return (element.x, element.y) if isinstance(element, Chip) else tuple(float(v) for v in element.box)
+    return tuple(float(v) for v in element.box) if isinstance(element, Outline) else (element.x, element.y)
 
 
 @dataclass
@@ -105,6 +107,7 @@ class Stage:
     def __init__(self) -> None:
         self.items: dict[str, _Item] = {}
         self._layouts: dict[tuple[str, str, int, float], _ChipLayout] = {}
+        self._cards: dict[Card, CardLayout] = {}
 
     # ---- changing what is shown ----
 
@@ -157,13 +160,16 @@ class Stage:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         items = list(self.items.values())
-        for item in [i for i in items if isinstance(i.element, Outline)] + [i for i in items if isinstance(i.element, Chip)]:
+        for item in [i for i in items if isinstance(i.element, Outline)] + [i for i in items if not isinstance(i.element, Outline)]:
             opacity = item.opacity(now)
             if opacity <= 0.01:
                 continue
             element = item.element
             if isinstance(element, Outline):
                 self._paint_outline(painter, element, item.geometry(now), opacity)
+            elif isinstance(element, Card):
+                x, y = item.geometry(now)
+                self._paint_card(painter, element, x, y, opacity)
             else:
                 x, y = item.geometry(now)
                 rise = (1 - item.appeared(now)) * RISE * element.size
@@ -178,6 +184,9 @@ class Stage:
             if isinstance(element, Chip):
                 rect = self._chip_rect(element, spot[0], spot[1])
                 rect = rect.adjusted(-4, -4, 4, RISE * element.size + 6)
+            elif isinstance(element, Card):
+                layout = self._card(element)
+                rect = QRectF(spot[0] - 4, spot[1] - 4, layout.width + 8, layout.height + 10)
             else:
                 x, y, w, h = spot
                 m = element.width + 10
@@ -227,6 +236,29 @@ class Stage:
             painter.setFont(_font(_note_size(chip), bold=False))
             painter.setPen(_color(MUTED, 255 * opacity))
             painter.drawText(rect.topLeft() + layout.note_at, chip.note)
+
+    def _paint_card(self, painter: QPainter, card: Card, x: float, y: float, opacity: float) -> None:
+        layout = self._card(card)
+        rect = QRectF(x, y, layout.width, layout.height)
+        radius = 10.0
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_color(SHADOW, SHADOW.alpha() * opacity))
+        painter.drawRoundedRect(rect.translated(0, 2).adjusted(-1, -1, 1, 1), radius, radius)
+        painter.setBrush(_color(CARD, CARD.alpha() * opacity))
+        painter.setPen(QPen(_color(GOLD, 70 * opacity), 1.0))
+        painter.drawRoundedRect(rect, radius, radius)
+        for text in layout.texts:
+            painter.setFont(_font(text.size, text.bold))
+            painter.setPen(_color(text.color, 255 * opacity))
+            painter.drawText(QPointF(x + text.x, y + text.y), text.text)
+
+    def _card(self, card: Card) -> CardLayout:
+        layout = self._cards.get(card)
+        if layout is None:
+            if len(self._cards) > 50:
+                self._cards.clear()
+            layout = self._cards[card] = layout_card(card, _measure, _metrics)
+        return layout
 
     def _chip_rect(self, chip: Chip, x: float, y: float) -> QRectF:
         """Where the chip's plate is, pinned at (x, y) by its anchor."""
@@ -354,6 +386,15 @@ def render(elements: list[Element], image: np.ndarray) -> np.ndarray:
 
 def _distance(a: Geometry, b: Geometry) -> float:
     return max(abs(p - q) for p, q in zip(a, b))
+
+
+def _measure(text: str, size: int, bold: bool) -> float:
+    return QFontMetricsF(_font(size, bold)).horizontalAdvance(text)
+
+
+def _metrics(size: int, bold: bool) -> tuple[float, float]:
+    metrics = QFontMetricsF(_font(size, bold))
+    return metrics.ascent(), metrics.ascent() + metrics.descent()
 
 
 def _note_size(chip: Chip) -> int:

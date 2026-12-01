@@ -16,17 +16,8 @@
         "Magic Attack Power Up +1": 7,
         "Magic Attack Power Up": 6
       },
-      "deep effect": {
-        "Dormant Power Helps Discover @weapon": -1
-      },
-      "deep curse": {
-        "Reduced Vigor and Arcane": 0,
-        "Reduced Flask HP Restoration": -1,
-        "Ultimate Art Charging Impaired": -1,
-        "Taking Damage Causes Sleep Buildup": -2,
-        "Taking Damage Causes Madness Buildup": -2,
-        "Reduced Rune Acquisition": -2
-      }
+      "deep effect": {},
+      "deep curse": {}
     }
   }
 }

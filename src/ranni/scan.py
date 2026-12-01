@@ -49,6 +49,7 @@ class Scene:
     memory: list[tuple[str, str, list[str]]] = field(default_factory=list)  # live mode: the remembered row, left to
     # right: each relic's name, score label and effects ("" and [] until it was read)
     panel: Box | None = None  # the effects area from layout.json, when known (live mode)
+    frame: Box | None = None  # the popup's frame from layout.json, when known (live mode)
 
 
 def scan(image: np.ndarray, engine: OcrEngine | None, manager: EffectManager, scorer: Scorer | None,
