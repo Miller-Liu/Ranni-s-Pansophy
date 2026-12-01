@@ -320,7 +320,7 @@
 		},
 		{
 			"name": "Attack power up against afflicted enemies",
-			"pattern": "Attack power up when facing (?P<status>Frostbite|Poison|Rot) afflicted enemy",
+			"pattern": "Attack power up when facing (?P<status>Frostbite|Poison|Scarlet Rot)-afflicted enemy",
 			"stackable": false,
 			"description": "Increases damage by 1.1x towards targets suffering @status"
 		},

@@ -163,8 +163,7 @@ def find_selected(image: np.ndarray, boxes: list[Box]) -> int | None:
     """
     if not boxes:
         return None
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    brightness = [_border_brightness(gray, box) for box in boxes]
+    brightness = border_brightness(image, boxes)
     order = sorted(range(len(boxes)), key=lambda i: brightness[i], reverse=True)
     best = order[0]
     runner_up = brightness[order[1]] if len(order) > 1 else 0.0
@@ -173,9 +172,13 @@ def find_selected(image: np.ndarray, boxes: list[Box]) -> int | None:
     return None
 
 
-def _border_brightness(gray: np.ndarray, box: Box) -> float:
-    x, y, w, h = box
-    t = max(2, w // 25)
-    region = gray[max(0, y - t) : y + h + t, max(0, x - t) : x + w + t].astype(np.float32)
-    inner = gray[y + t : y + h - t, x + t : x + w - t].astype(np.float32)
-    return float((region.sum() - inner.sum()) / max(1, region.size - inner.size))
+def border_brightness(image: np.ndarray, boxes: list[Box]) -> list[float]:
+    """How bright each tile's border band is (0-255): the selected tile glows."""
+    out: list[float] = []
+    for x, y, w, h in boxes:
+        t = max(2, w // 25)
+        x0, y0 = max(0, x - t), max(0, y - t)
+        region = cv2.cvtColor(image[y0:y + h + t, x0:x + w + t], cv2.COLOR_BGR2GRAY).astype(np.float32)
+        inner = region[y + t - y0:y + h - t - y0, x + t - x0:x + w - t - x0]
+        out.append(float((region.sum() - inner.sum()) / max(1, region.size - inner.size)))
+    return out

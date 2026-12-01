@@ -6,8 +6,11 @@ The live pipeline for one screen (for now Small Jar Bazaar), run on every frame 
 
 Doing as little as possible on each frame:
   - If the cheap check fails, nothing else runs (~0.2 ms).
-  - OCR (the slow part) only runs when the effects area changed and then stayed the same for one more frame: the same
-    relic as last time reuses the last result, and a panel that is still animating isn't read half-drawn.
+  - OCR (the slow part) only runs when the effects area changed (or another relic got selected) and then stayed the
+    same for one more frame: the same relic as last time reuses the last result, and a panel that is still animating
+    isn't read half-drawn. "Changed" compares a small copy of the area pixel by pixel, so a different relic's text
+    always counts, even though most of the area (the dark background) stays the same.
+  - Effects are looked up in effects.json only for now (no deep relics).
   - OCR reads only the effects area, enlarged a little so the text is a comfortable size for it.
 
 Scores are remembered per relic (screen/tracking.py) and forgotten once the popup has been closed for a moment, since
@@ -27,12 +30,16 @@ from ranni.scan import Scene, find_effects, score_text
 from ranni.screen.check import FrameCheck
 from ranni.screen.ocr import OcrEngine, OcrLine, read_text
 from ranni.screen.regions import ScreenLayout, to_pixels
-from ranni.screen.tiles import find_relics_in, find_selected
+from ranni.screen import Box
+from ranni.screen.tiles import border_brightness, find_relics_in, find_selected
 from ranni.screen.tracking import TileMemory
 
 OCR_SCREEN_HEIGHT = 1620  # OCR reads the effects area enlarged as if the screen were this tall (1.5x at 1080p)
-PANEL_THUMB = (48, 16)  # size of the effects area's thumbnail, used to tell whether it changed
-PANEL_SAME = 2.5  # mean brightness difference (0-255) under which two thumbnails count as the same panel
+# To tell whether the effects area changed, a copy of it shrunk as if the screen were PANEL_SCREEN_HEIGHT tall (text
+# still shows) is compared pixel by pixel: it changed if more than PANEL_CHANGED of its pixels moved by PANEL_PIXEL.
+PANEL_SCREEN_HEIGHT = 360
+PANEL_PIXEL = 24  # brightness 0-255
+PANEL_CHANGED = 0.0003  # ~5 pixels of a 1080p effects area: one changed digit is more
 FORGET_AFTER = 1.0  # seconds the popup must be gone before its scores are forgotten
 
 
@@ -46,6 +53,8 @@ class LiveReader:
         self.memory = TileMemory()
         self.previous: np.ndarray | None = None  # the effects area's thumbnail on the last frame
         self.read: tuple[np.ndarray, Scene] | None = None  # the thumbnail of the panel last read, and what was read
+        self.read_from: Box | None = None  # the selected tile when it was read
+        self.selected: Box | None = None  # the last tile seen selected
         self.gone_since: float | None = None  # when the popup was last seen closing
 
     def look(self, image: np.ndarray) -> Scene | None:
@@ -67,16 +76,18 @@ class LiveReader:
         self.gone_since = None
 
         tiles = find_relics_in(image, self.layout.relics)
-        selected = find_selected(image, tiles)
+        selected = self._selected(image, tiles)
         lap("relics")
 
         panel = self._panel_thumbnail(image)
+        tile = tiles[selected] if selected is not None else None
         fresh, step = False, "reuse"
-        if self.read is not None and _same(panel, self.read[0]):
+        same_relic = tile is None or self.read_from is None or _same_tile(tile, self.read_from)
+        if self.read is not None and _same(panel, self.read[0]) and same_relic:
             last = self.read[1]  # the same panel as last read: reuse it
         elif self.previous is not None and _same(panel, self.previous):
             last = self._read_panel(image)  # changed, and now settled: read it
-            self.read = (panel, last)
+            self.read, self.read_from = (panel, last), tile
             fresh, step = True, "read"
         else:
             last, step = None, "settle"  # still changing: wait for it to settle
@@ -93,7 +104,20 @@ class LiveReader:
         h, w = image.shape[:2]
         effects, score, lines = (last.effects, last.score, last.lines) if last else ([], None, [])
         return Scene((w, h), tiles, selected, None, effects, score, labels, lines, timings,
-                     panel=to_pixels(self.layout.effects, image))
+                     panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles))
+
+    def _selected(self, image: np.ndarray, tiles: list[Box]) -> int | None:
+        """
+        The highlighted tile. The game's highlight can fade or pulse so that no tile clearly stands out for a moment;
+        then the tile where the last one was stays selected, until another one clearly lights up.
+        """
+        selected = find_selected(image, tiles)
+        if selected is None and self.selected is not None:
+            near = [i for i, tile in enumerate(tiles) if _same_tile(tile, self.selected)]
+            selected = near[0] if near else None
+        if selected is not None:
+            self.selected = tiles[selected]
+        return selected
 
     def _gone(self) -> None:
         now = time.monotonic()
@@ -101,12 +125,13 @@ class LiveReader:
             self.gone_since = now
         elif now - self.gone_since >= FORGET_AFTER:
             self.memory.forget()
-            self.previous = self.read = None
+            self.previous = self.read = self.read_from = self.selected = None
 
     def _panel_thumbnail(self, image: np.ndarray) -> np.ndarray:
         x, y, w, h = to_pixels(self.layout.effects, image)
         gray = cv2.cvtColor(image[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)
-        return cv2.resize(gray, PANEL_THUMB, interpolation=cv2.INTER_AREA).astype(np.float32)
+        f = min(1.0, PANEL_SCREEN_HEIGHT / image.shape[0])
+        return cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA).astype(np.int16)
 
     def _read_panel(self, image: np.ndarray) -> Scene:
         """OCR the effects area and score what it says. Only effects, score and lines of the result are used."""
@@ -124,10 +149,18 @@ class LiveReader:
                 if line.box is not None:
                     x, y, lw, lh = line.box
                     line.box = (round(x / f) + x0, round(y / f) + y0, round(lw / f), round(lh / f))
-        effects = find_effects(lines, self.manager)
+        effects = find_effects(lines, self.manager, normal_only=True)
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
         return Scene((w, h), [], effects=effects, score=score, lines=lines)
 
 
 def _same(a: np.ndarray, b: np.ndarray) -> bool:
-    return a.shape == b.shape and float(np.abs(a - b).mean()) <= PANEL_SAME
+    """Whether two thumbnails of the effects area show the same thing."""
+    return a.shape == b.shape and float((np.abs(a - b) > PANEL_PIXEL).mean()) <= PANEL_CHANGED
+
+
+def _same_tile(a: Box | None, b: Box | None) -> bool:
+    """Whether two boxes are the same tile (found again a few pixels off), or both None."""
+    if a is None or b is None:
+        return a is None and b is None
+    return abs((a[0] + a[2] / 2) - (b[0] + b[2] / 2)) < a[2] / 2 and abs((a[1] + a[3] / 2) - (b[1] + b[3] / 2)) < a[3] / 2

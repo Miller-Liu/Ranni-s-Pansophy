@@ -41,6 +41,7 @@ class Scene:
     tile_labels: dict[int, str] = field(default_factory=dict)  # tile index -> remembered score text
     lines: list[OcrLine] = field(default_factory=list)  # everything OCR read
     timings: dict[str, float] = field(default_factory=dict)  # step -> ms
+    glow: list[float] = field(default_factory=list)  # each tile's border brightness (how find_selected decides)
     panel: Box | None = None  # the effects area from layout.json, when known (live mode)
 
 
@@ -81,13 +82,15 @@ def scan(image: np.ndarray, engine: OcrEngine | None, manager: EffectManager, sc
     return Scene((w, h), tiles, selected, icon, effects, score, labels, lines, timings)
 
 
-def find_effects(lines: list[OcrLine], manager: EffectManager) -> list[FoundEffect]:
+def find_effects(lines: list[OcrLine], manager: EffectManager, normal_only: bool = False) -> list[FoundEffect]:
     """
-    Every effect in the OCR lines, with its box.
+    Every effect in the OCR lines, with its box. normal_only: look only in effects.json (no deep relics).
     First each line is looked up in effects.json, then deep_effects.json. If anything was only in deep_effects.json
     (a curse, or a deep-only effect), the relic is a deep relic, so all lines are read again in deep_effects.json only:
     some texts, like "Increased Maximum FP", are in both files and mean something different on a deep relic.
     """
+    if normal_only:
+        return _find_effects(lines, manager, deep=False)
     found = _find_effects(lines, manager, deep=None)
     if any(f.match.kind != "normal" for f in found):
         found = _find_effects(lines, manager, deep=True)

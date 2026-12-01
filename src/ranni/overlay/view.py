@@ -141,6 +141,9 @@ def debug_view(scene: Scene, layout: ScreenLayout) -> list[Element]:
     elements = layout_outlines(scene.size, layout)
     for i, box in enumerate(scene.tiles):
         elements.append(Outline(f"dbg-tile-{i}", box, MUTED, 1))
+    for i, ((x, y, w, h), glow) in enumerate(zip(scene.tiles, scene.glow)):  # how find_selected decides
+        elements.append(Chip(f"dbg-glow-{i}", x + w // 2, y + h + round(18 * s), f"glow {glow:.0f}", round(11 * s),
+                             GOLD if i == scene.selected else MUTED, anchor="n"))
 
     rows = debug_rows(scene)
     for i, (line, (_, _, color)) in enumerate(zip(scene.lines, rows)):
