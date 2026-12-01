@@ -29,6 +29,7 @@ from ranni.relics.builds import Scorer
 from ranni.relics.manager import EffectManager
 from ranni.scan import Scene, find_relic_effects, score_text
 from ranni.screen.check import FrameCheck
+from ranni.screen.layout import has_bullet
 from ranni.screen.ocr import OcrEngine, OcrLine, read_text
 from ranni.screen.regions import ScreenLayout, to_pixels
 from ranni.screen import Box
@@ -103,9 +104,11 @@ class LiveReader:
 
         timings["total"] = sum(timings.values())
         h, w = image.shape[:2]
-        effects, score, lines, deep = (last.effects, last.score, last.lines, last.deep) if last else ([], None, [], None)
+        effects, score, lines, deep, bullets = ((last.effects, last.score, last.lines, last.deep, last.bullets) if last
+                                                else ([], None, [], None, []))
         return Scene((w, h), tiles, selected, None, effects, score, labels, lines, timings,
-                     panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles), deep=deep)
+                     panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles), deep=deep,
+                     bullets=bullets)
 
     def _selected(self, image: np.ndarray, tiles: list[Box]) -> int | None:
         """
@@ -150,9 +153,11 @@ class LiveReader:
                 if line.box is not None:
                     x, y, lw, lh = line.box
                     line.box = (round(x / f) + x0, round(y / f) + y0, round(lw / f), round(lh / f))
-        effects, deep = find_relic_effects(lines, self.manager)
+        bullets = [line.box is not None and has_bullet(image, line.box) for line in lines]
+        effects, deep = find_relic_effects(lines, self.manager, bullets)
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
-        return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None)
+        return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None,
+                     bullets=bullets)
 
 
 def _same(a: np.ndarray, b: np.ndarray) -> bool:

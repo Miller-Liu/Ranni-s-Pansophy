@@ -176,6 +176,8 @@ def debug_rows(scene: Scene) -> list[tuple[str, str, str]]:
     owner = {line: k for k, effect in enumerate(scene.effects) for line in effect.lines}
     rows: list[tuple[str, str, str]] = []
     for i, line in enumerate(scene.lines):
+        if i < len(scene.bullets):  # live mode: "•" marks a line with an effect's icon in front (an effect starts)
+            line = type(line)(("•  " if scene.bullets[i] else "    ") + line.text, line.y, line.box)
         k = owner.get(i)
         if k is None:
             if i == 0 and scene.deep is not None:  # live mode: the first line is the relic's name

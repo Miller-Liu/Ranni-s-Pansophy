@@ -44,6 +44,7 @@ class Scene:
     timings: dict[str, float] = field(default_factory=dict)  # step -> ms
     glow: list[float] = field(default_factory=list)  # each tile's border brightness (how find_selected decides)
     deep: bool | None = None  # live mode: whether the relic's name (the first line read) says it's a deep relic
+    bullets: list[bool] = field(default_factory=list)  # live mode: for each line, whether an effect's icon is before it
     panel: Box | None = None  # the effects area from layout.json, when known (live mode)
 
 
@@ -84,14 +85,51 @@ def scan(image: np.ndarray, engine: OcrEngine | None, manager: EffectManager, sc
     return Scene((w, h), tiles, selected, icon, effects, score, labels, lines, timings)
 
 
-def find_relic_effects(lines: list[OcrLine], manager: EffectManager) -> tuple[list[FoundEffect], bool]:
+def find_relic_effects(lines: list[OcrLine], manager: EffectManager,
+                       bullets: list[bool] | None = None) -> tuple[list[FoundEffect], bool]:
     """
     Every effect of one relic, read from its details: the first line is the relic's name, then its effects.
     A deep relic's name says so ("Deep ..."), and then every line is looked up in deep_effects.json only (curses
     included); otherwise in effects.json only. Returns the effects and whether the relic is deep.
+    bullets: for each line, whether it has an effect's icon in front of it (screen/layout.py has_bullet). Then a line
+    with an icon starts an effect and lines without one continue it, however far apart they are.
     """
     deep = bool(lines) and is_deep_name(lines[0].text)
-    return _find_effects(lines, manager, deep=deep), deep
+    if bullets is None:
+        return _find_effects(lines, manager, deep=deep), deep
+    return _find_bulleted_effects(lines, manager, deep, bullets), deep
+
+
+def _find_bulleted_effects(lines: list[OcrLine], manager: EffectManager, deep: bool,
+                           bullets: list[bool]) -> list[FoundEffect]:
+    """
+    Effects by their icons: each line with an icon starts one, and the lines below it without an icon are its
+    continuation. A line OCR read with the icon in it, as a stray symbol in front ("© Vigor +2"), also starts one.
+    If a group of lines matches no effect (an icon missed, or not seen), its lines are tried the usual way instead.
+    """
+    groups: list[list[int]] = []
+    for i in sorted(range(len(lines)), key=lambda i: lines[i].y):
+        starts = bullets[i] or regex.match(r"[^A-Za-z\[]", lines[i].text.strip()) is not None
+        if starts or not groups:
+            groups.append([i])
+        else:
+            groups[-1].append(i)
+
+    found: list[FoundEffect] = []
+    leftover: set[int] = set()
+    for group in groups:
+        match = manager.match(" ".join(lines[i].text for i in group), deep)
+        if match is None:
+            leftover.update(group)
+            continue
+        box = None
+        for i in group:
+            box = union(box, lines[i].box)
+        found.append(FoundEffect(match, box, tuple(group)))
+    if leftover:
+        found += _find_effects(lines, manager, deep, only=leftover)
+    found.sort(key=lambda e: lines[e.lines[0]].y)
+    return found
 
 
 def is_deep_name(name: str) -> bool:
@@ -113,19 +151,20 @@ def find_effects(lines: list[OcrLine], manager: EffectManager) -> list[FoundEffe
     return found
 
 
-def _find_effects(lines: list[OcrLine], manager: EffectManager, deep: bool | None) -> list[FoundEffect]:
+def _find_effects(lines: list[OcrLine], manager: EffectManager, deep: bool | None,
+                  only: set[int] | None = None) -> list[FoundEffect]:
     """
-    Every effect in the lines. A line with another line right below it may be an effect that wraps onto two lines,
+    Every effect in the lines (only: just these lines, by index). A line with another line right below it may be an effect that wraps onto two lines,
     so the two joined are tried first; then the line alone. Joined first, so the first half of a long effect can't be
     taken for a shorter effect that looks like it.
     """
     found: list[FoundEffect] = []
     used: set[int] = set()
     for i, line in enumerate(lines):
-        if i in used:
+        if i in used or (only is not None and i not in only):
             continue
         j = line_below(lines, i)
-        if j is not None and j not in used:
+        if j is not None and j not in used and (only is None or j in only):
             match = manager.match(f"{line.text} {lines[j].text}", deep)
             if match is not None:
                 found.append(FoundEffect(match, union(line.box, lines[j].box), (i, j)))
