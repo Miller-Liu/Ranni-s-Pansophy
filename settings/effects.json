@@ -442,8 +442,8 @@
 			"description": "Restores 50 HP on consumption"
 		},
 		{
-			"name": "Art gauge charged from successful guarding",
-			"pattern": "Art gauge charged from successful guarding",
+			"name": "Successful guarding fills more of the Art gauge",
+			"pattern": "Successful guarding fills more of the Art gauge",
 			"stackable": false,
 			"description": "Increases Ultimate Art Gauge by 1"
 		},
