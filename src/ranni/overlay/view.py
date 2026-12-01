@@ -165,7 +165,7 @@ def debug_view(scene: Scene, layout: ScreenLayout) -> list[Element]:
 def debug_header(scene: Scene) -> str:
     if not scene.lines:
         return "Effects not read yet (waiting for the panel to settle)"
-    deep = any(e.match.kind != "normal" for e in scene.effects)
+    deep = scene.deep if scene.deep is not None else any(e.match.kind != "normal" for e in scene.effects)
     result = summary(scene.score) if scene.score is not None else "not scored"
     return (f"OCR: {len(scene.lines)} lines -> {len(scene.effects)} effects   ·   "
             f"{'deep' if deep else 'normal'} relic   ·   {result}")
@@ -178,7 +178,11 @@ def debug_rows(scene: Scene) -> list[tuple[str, str, str]]:
     for i, line in enumerate(scene.lines):
         k = owner.get(i)
         if k is None:
-            rows.append((line.text, "matched no effect", RED))
+            if i == 0 and scene.deep is not None:  # live mode: the first line is the relic's name
+                kind = "deep relic: effects from deep_effects.json" if scene.deep else "normal relic: effects from effects.json"
+                rows.append((line.text, f"the relic's name -> {kind}", TEXT))
+            else:
+                rows.append((line.text, "matched no effect", RED))
             continue
         effect = scene.effects[k]
         if effect.lines[0] != i:

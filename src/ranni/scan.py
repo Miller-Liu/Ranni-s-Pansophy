@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass, field
 
 import numpy as np
+import regex
 
 from ranni.relics.builds import Score, Scorer
 from ranni.relics.effect import Match
@@ -42,6 +43,7 @@ class Scene:
     lines: list[OcrLine] = field(default_factory=list)  # everything OCR read
     timings: dict[str, float] = field(default_factory=dict)  # step -> ms
     glow: list[float] = field(default_factory=list)  # each tile's border brightness (how find_selected decides)
+    deep: bool | None = None  # live mode: whether the relic's name (the first line read) says it's a deep relic
     panel: Box | None = None  # the effects area from layout.json, when known (live mode)
 
 
@@ -82,15 +84,29 @@ def scan(image: np.ndarray, engine: OcrEngine | None, manager: EffectManager, sc
     return Scene((w, h), tiles, selected, icon, effects, score, labels, lines, timings)
 
 
-def find_effects(lines: list[OcrLine], manager: EffectManager, normal_only: bool = False) -> list[FoundEffect]:
+def find_relic_effects(lines: list[OcrLine], manager: EffectManager) -> tuple[list[FoundEffect], bool]:
     """
-    Every effect in the OCR lines, with its box. normal_only: look only in effects.json (no deep relics).
+    Every effect of one relic, read from its details: the first line is the relic's name, then its effects.
+    A deep relic's name says so ("Deep ..."), and then every line is looked up in deep_effects.json only (curses
+    included); otherwise in effects.json only. Returns the effects and whether the relic is deep.
+    """
+    deep = bool(lines) and is_deep_name(lines[0].text)
+    return _find_effects(lines, manager, deep=deep), deep
+
+
+def is_deep_name(name: str) -> bool:
+    """Whether a relic's name is a deep relic's: it has the word "Deep" (one OCR typo allowed)."""
+    return regex.search(r"\b(?:deep){e<=1}\b", name, regex.IGNORECASE) is not None
+
+
+def find_effects(lines: list[OcrLine], manager: EffectManager) -> list[FoundEffect]:
+    """
+    Every effect in the OCR lines of a whole screenshot (`ranni scan`), with its box. Live mode uses
+    find_relic_effects instead, which knows from the relic's name whether it is deep.
     First each line is looked up in effects.json, then deep_effects.json. If anything was only in deep_effects.json
     (a curse, or a deep-only effect), the relic is a deep relic, so all lines are read again in deep_effects.json only:
     some texts, like "Increased Maximum FP", are in both files and mean something different on a deep relic.
     """
-    if normal_only:
-        return _find_effects(lines, manager, deep=False)
     found = _find_effects(lines, manager, deep=None)
     if any(f.match.kind != "normal" for f in found):
         found = _find_effects(lines, manager, deep=True)

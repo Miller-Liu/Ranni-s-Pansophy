@@ -10,7 +10,8 @@ Doing as little as possible on each frame:
     same for one more frame: the same relic as last time reuses the last result, and a panel that is still animating
     isn't read half-drawn. "Changed" compares a small copy of the area pixel by pixel, so a different relic's text
     always counts, even though most of the area (the dark background) stays the same.
-  - Effects are looked up in effects.json only for now (no deep relics).
+  - The effects area starts with the relic's name: "Deep ..." means a deep relic, whose effects are looked up in
+    deep_effects.json only; any other relic's in effects.json only (scan.find_relic_effects).
   - OCR reads only the effects area, enlarged a little so the text is a comfortable size for it.
 
 Scores are remembered per relic (screen/tracking.py) and forgotten once the popup has been closed for a moment, since
@@ -26,7 +27,7 @@ import numpy as np
 
 from ranni.relics.builds import Scorer
 from ranni.relics.manager import EffectManager
-from ranni.scan import Scene, find_effects, score_text
+from ranni.scan import Scene, find_relic_effects, score_text
 from ranni.screen.check import FrameCheck
 from ranni.screen.ocr import OcrEngine, OcrLine, read_text
 from ranni.screen.regions import ScreenLayout, to_pixels
@@ -102,9 +103,9 @@ class LiveReader:
 
         timings["total"] = sum(timings.values())
         h, w = image.shape[:2]
-        effects, score, lines = (last.effects, last.score, last.lines) if last else ([], None, [])
+        effects, score, lines, deep = (last.effects, last.score, last.lines, last.deep) if last else ([], None, [], None)
         return Scene((w, h), tiles, selected, None, effects, score, labels, lines, timings,
-                     panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles))
+                     panel=to_pixels(self.layout.effects, image), glow=border_brightness(image, tiles), deep=deep)
 
     def _selected(self, image: np.ndarray, tiles: list[Box]) -> int | None:
         """
@@ -149,9 +150,9 @@ class LiveReader:
                 if line.box is not None:
                     x, y, lw, lh = line.box
                     line.box = (round(x / f) + x0, round(y / f) + y0, round(lw / f), round(lh / f))
-        effects = find_effects(lines, self.manager, normal_only=True)
+        effects, deep = find_relic_effects(lines, self.manager)
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
-        return Scene((w, h), [], effects=effects, score=score, lines=lines)
+        return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None)
 
 
 def _same(a: np.ndarray, b: np.ndarray) -> bool:
