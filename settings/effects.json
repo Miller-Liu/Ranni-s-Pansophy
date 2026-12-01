@@ -43,8 +43,8 @@
 	],
 	"Start of game": [
 		{
-			"name": "Starting weapon deals elemental damage",
-			"pattern": "Starting Weapon deals (Magic|Fire|Lightning|Holy) Damage",
+			"name": "Starting armament deals elemental damage",
+			"pattern": "Starting armament deals (Magic|Fire|Lightning|Holy) Damage",
 			"stackable": false,
 			"description": "Decreases starting weapon's physical AP and add elemental AP",
 			"note": "Does not work with \"Starting Armament Inflict Status\""
@@ -147,6 +147,13 @@
 			"pattern": "Treasure marked upon map",
 			"stackable": false,
 			"description": "Reveals hidden chest locations"
+		},
+		{
+			"name": "Dormant Power Helps Discover Weapons",
+			"pattern": "Dormant Power Helps Discover (?P<weapon>Dagger|Straight Sword|Greatsword|Colossal Sword|Curved Sword|Curved Greatsword|Katana|Twinblade|Thrusting Sword|Heavy Thrusting Sword|Axe|Greataxe|Hammer|Great Hammer|Flail|Spear|Great Spear|Halberd|Reaper|Whip|Fist|Claw|Colossal Weapon|Torche|Bow|Greatbow|Crossbow|Ballista|Stave|Sacred Seal)s",
+			"stackable": false,
+			"description": "Changes the preferred weapon class to the specified class, making it more likely to obtain it",
+			"note": ""
 		}
 	],
 	"Offensive": [
@@ -396,14 +403,14 @@
 	],
 	"Regen": [
 		{
-			"name": "Character skill cooldown",
-			"pattern": "Character Skill Cooldown \\+(1|2|3)",
+			"name": "Shortened character skill cooldown",
+			"pattern": "Character Skill Cooldown Reduction \\+(1|2|3)",
 			"stackable": true,
 			"description": "Reduces skill cooldown by [0.95x, 0.925x, 0.9x]"
 		},
 		{
-			"name": "Ultimate art gauge",
-			"pattern": "Ultimate Art Gauge \\+(1|2|3)",
+			"name": "Improved ultimate art auto charge",
+			"pattern": "Ultimate Art Auto Charge \\+(1|2|3)",
 			"stackable": true,
 			"description": "Increases ultimate gauge gain by [1.05x, 1.075x, 1.1x]",
 			"note": "Only affects passive Ultimate gauge gain during combat"

@@ -16,9 +16,9 @@
         "Increased Maximum FP": 2,
         "Magic Attack Power Up": 2,
         "[Duchess] Become difficult to spot and silence footsteps after landing critical from behind": 1,
-        "Character Skill Cooldown +3": 2,
-        "Character Skill Cooldown +2": 1,
-        "Character Skill Cooldown +1": 1,
+        "Character Skill Cooldown Reduction +3": 2,
+        "Character Skill Cooldown Reduction +2": 1,
+        "Character Skill Cooldown Reduction +1": 1,
         "HP restoration upon Dagger attacks": 1
       },
       "deep effect": {},
