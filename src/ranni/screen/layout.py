@@ -34,6 +34,33 @@ def line_below(lines: list[OcrLine], i: int) -> int | None:
     return best
 
 
+def join_rows(lines: list[OcrLine]) -> list[OcrLine]:
+    """
+    OCR sometimes splits one row of text into pieces side by side, e.g. "[Raider]" apart from "Duration of Ultimate
+    Art extended" (a bracket or a wide space can do it). Pieces on the same row (centers less than half a line apart
+    vertically) are joined left to right into one line. Returns the lines top to bottom.
+    """
+    rows: list[list[OcrLine]] = []
+    for line in sorted(lines, key=lambda line: line.y):
+        row = rows[-1] if rows else None
+        if row is not None and line.box is not None and row[0].box is not None \
+                and abs(line.y - row[0].y) < min(line.box[3], row[0].box[3]) / 2:
+            row.append(line)
+        else:
+            rows.append([line])
+    out: list[OcrLine] = []
+    for row in rows:
+        if len(row) == 1:
+            out.append(row[0])
+            continue
+        row.sort(key=lambda line: line.box[0] if line.box else 0)
+        box = None
+        for line in row:
+            box = union(box, line.box)
+        out.append(OcrLine(" ".join(line.text for line in row), sum(line.y for line in row) / len(row), box))
+    return out
+
+
 def has_bullet(image: np.ndarray, box: Box) -> bool:
     """
     Whether a line of text has an effect's icon just left of it. Every effect starts with one; the second line of an

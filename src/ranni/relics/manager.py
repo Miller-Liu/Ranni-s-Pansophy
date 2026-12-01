@@ -31,6 +31,7 @@ MIN_ERRORS = 1
 PREFILTER_FROM = 3
 PREFILTER_TOP = 5
 PREFILTER_MIN_SIMILARITY = 50
+TAG_MIN_SIMILARITY = 70  # a line missing its character tag is tried with the tags of effects at least this similar
 
 
 class EffectManager:
@@ -39,6 +40,10 @@ class EffectManager:
         self.deep = self.load(deep_effects_path, deep=True)
         # the fixed words of every effect, for the quick similarity check; same order as the lists above
         self._fixed_texts = {False: [e.pattern.fixed_text for e in self.normal], True: [e.pattern.fixed_text for e in self.deep]}
+        # the effects that start with a character tag, like "[Raider]": (tag, the fixed words after it), in each file
+        self._tagged = {deep: [(m.group(1), m.group(2)) for e in self.effects(deep)
+                               if (m := re.match(r"(\[\w+\])\s*(.*)", e.pattern.fixed_text))]
+                        for deep in (False, True)}
 
     def effects(self, deep: bool) -> list[Effect]:
         return self.deep if deep else self.normal
@@ -79,7 +84,30 @@ class EffectManager:
                 found = self._match_one(candidate, in_deep)
                 if found is not None:
                     return found
+            found = self._with_tag(text.strip(), in_deep)
+            if found is not None:
+                return found
         return None
+
+    def _with_tag(self, text: str, deep: bool) -> Match | None:
+        """
+        OCR sometimes misses the character tag in front of an effect ("[Raider]"). If the line doesn't start with one,
+        try it with each tag in front; if exactly one effect fits, that's it. With two or more, it's a guess: None.
+        """
+        cleaned = re.sub(r"^[^A-Za-z\[]+", "", text)
+        if cleaned.startswith("[") or len(cleaned) < 12:  # has a tag already, or too short to tell apart
+            return None
+        # Only the tags of effects whose words (after the tag) look like the line are worth trying.
+        tagged = self._tagged[deep]
+        similar = process.extract(cleaned, [words for _, words in tagged], scorer=fuzz.ratio,
+                                  processor=utils.default_process, limit=PREFILTER_TOP, score_cutoff=TAG_MIN_SIMILARITY)
+        fits = {}
+        for tag in dict.fromkeys(tagged[i][0] for _, _, i in similar):
+            found = self._match_one(f"{tag} {cleaned}", deep)
+            if found is not None:
+                fits[found.effect.name] = found
+        log.debug("  with a tag:    %s", list(fits) or "no match")
+        return next(iter(fits.values())) if len(fits) == 1 else None
 
     @staticmethod
     def _variants(text: str) -> list[str]:
