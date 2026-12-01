@@ -119,7 +119,7 @@ def detection_view(size: tuple[int, int], title: str, boxes: list[tuple[str, Box
 
 
 def layout_outlines(size: tuple[int, int], layout: ScreenLayout) -> list[Element]:
-    """Debug: the layout's boxes, dashed, with their names."""
+    """Debug, while the screen is detected: the layout's boxes, dashed, with their names."""
     s = size[1] / 1080
     elements: list[Element] = []
     for name, box, color in (("frame", layout.frame, BLUE), ("relics", layout.relics, GREEN),

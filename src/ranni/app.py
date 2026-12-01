@@ -23,7 +23,7 @@ from ranni.relics.manager import EffectManager
 from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, VK_SPACE, Hotkeys
 from ranni.screen.ocr import default_engine
 from ranni.overlay import open_overlay
-from ranni.overlay.view import debug_report, debug_view, layout_outlines, live_view, status_chip
+from ranni.overlay.view import debug_report, debug_view, live_view, status_chip
 from ranni.reader import LiveReader
 from ranni.scan import Scene
 from ranni.relics.builds import Scorer
@@ -75,8 +75,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
             latest = results.get()
         if latest is not None and live.is_set():
             if isinstance(latest, str):
-                size = overlay.size()
-                overlay.draw([status_chip(size, latest)] + (layout_outlines(size, layout) if debug else []))
+                overlay.draw([status_chip(overlay.size(), latest)])  # not detected: only the status line
             elif debug:
                 overlay.draw(live_view(latest, _status(latest.timings)) + debug_view(latest, layout))
             else:
