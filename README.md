@@ -37,6 +37,7 @@ uv run ranni run --ui qt                 # the live overlay
 uv run ranni run --ui qt --debug         # ...plus how it got there (every OCR line, its match, its points)
 uv run ranni run --auto 8 --dry-run      # auto mode, trying it out: goes right through the row, never sells
 uv run ranni run --auto 8                # auto mode: sells relics scoring below 8, keeps the rest
+uv run ranni run --auto 8 --buy 5        # full auto: buys 10 of the highlighted shop relic, sells/keeps, 5 times
 uv run ranni scan <screenshot> --debug   # one screenshot file, for checking things offline
 uv run ranni relics                      # your relics from the save: the best loadout for each build
 ```
@@ -193,6 +194,21 @@ alt-tab away it stops instead of typing into another program. Closing the popup 
 `--dry-run` judges everything but only presses →. Each decision is printed to the console
 (`auto: #3 Grand Scene · score 7 < 8 -> sold`), so you know what was sold.
 
+### 8b. Full auto (`buyer.py`, `screen/dialog.py`)
+
+Three tiers: `ranni run` only rates (no keys); `--auto 8` sells/keeps the relics on screen; `--auto 8 --buy 5
+--amount 10` also buys. Highlight the relic to buy in the Small Jar shop (normal, deep...) and turn live on. Each round:
+
+1. **F** on the highlighted relic (Ranni never moves the shop cursor) → the quantity box opens at 1.
+2. **↑** amount − 1 times. Then OCR reads the box: only if it shows the amount **and** OK is the highlighted button
+   (brighter than Cancel) does it press **F**. Otherwise it stops with nothing bought (e.g. not enough Murk).
+3. The relic popup appears → auto mode goes through the row as above.
+4. Row done → **F** closes the popup (skipped if it closed by itself) → back to 1, until `--buy` rounds are bought.
+
+It stops on anything unexpected: the box doesn't open, the popup doesn't appear (8 s), doesn't close, the game isn't
+in front. `--buy` can't be combined with `--dry-run` (buying spends Murk). If it stops in the quantity box, the box is
+left open: close it yourself.
+
 ### 9. Best loadouts from your save (`save/`, `loadout.py`, `loadout_report.py`)
 
 `ranni relics` reads every relic and vessel you own from the save file and prints, for each build in `builds.json`,
@@ -243,6 +259,7 @@ src/ranni/
   app.py                live mode: threads, hotkeys, overlay, auto mode
   reader.py             the per-frame live pipeline (check → tiles → OCR when changed → score → track)
   autopilot.py          auto mode's decisions
+  buyer.py              full auto: buy in the shop, run auto mode on the batch, close it, again
   keys.py               pressing keys in the game (only while it's the active window)
   save/                 reading the save (read-only): decrypt, inventory, game tables, matching
   loadout.py            the loadout optimizer; loadout_report.py prints `ranni relics`

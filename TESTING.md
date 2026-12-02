@@ -90,6 +90,16 @@ whose effects didn't fully match ("unsure") are always kept, never sold. Don't p
 
 If keys don't do anything in game at all, the game may ignore simulated input: tell me.
 
+### Full auto (buying too)
+
+1. In the Small Jar shop, put the cursor on the relic to buy. Click the game so it's in front.
+2. Start small: `uv run ranni run --auto 8 --buy 1 --amount 2 --ui qt`, then **Ctrl+Alt+Space**.
+3. Watch: F (quantity box) → ↑ once → F (buys 2) → the row is sold/kept → F closes the popup → "done: bought 1 times".
+4. The console prints what it read in the quantity box if it stops (`numbers [...]; brightness OK 120 vs Cancel 60;
+   read: ...`). If it stops with "can't tell if OK is the highlighted button" or "doesn't show 2" while the box looks
+   right, send me that line: the thresholds are guesses until then.
+5. Then for real: `uv run ranni run --auto 8 --buy 5 --amount 10 --ui qt`.
+
 ## 3c. Best loadouts from your save
 
 No game needed (it only reads the save file; it never changes it):

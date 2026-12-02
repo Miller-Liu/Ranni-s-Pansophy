@@ -5,6 +5,7 @@
     ranni test                       runs over the game, pops up only while a set-up screen is detected (Windows)
     ranni run [--ui qt] [--debug]    live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
     ranni run --auto 8 [--dry-run]   also go through the row by itself, selling relics scoring below 8
+    ranni run --auto 8 --buy 5 [--amount 10]   full auto: buy in the shop, sell/keep, close, 5 times
     ranni relics [--build TEXT]      read your relics from the save (read-only), print the best loadout per build
     ranni relics --check             list the save's effect texts that effects.json words differently
 """
@@ -53,6 +54,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="auto mode: go through the row by itself, selling (3) relics scoring below SCORE "
                         "and keeping the rest (right), until the last relic")
     p.add_argument("--dry-run", action="store_true", help="with --auto: never sell, only press right")
+    p.add_argument("--buy", type=int, metavar="ROUNDS",
+                   help="with --auto: full auto: buy the relic highlighted in the shop, go through the batch, close "
+                        "it, ROUNDS times")
+    p.add_argument("--amount", type=int, default=10, help="with --buy: how many to buy each time (default 10)")
     p.add_argument("--debug", action="store_true",
                    help="show how Ranni got its answer (layout, relics, OCR lines, matches, points) and print each read")
 
@@ -103,8 +108,16 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"No Small Jar layout in {args.layout} yet: run `ranni setup small_jar` first")
         if args.dry_run and args.sell_below is None:
             raise SystemExit("--dry-run goes with --auto SCORE")
+        if args.buy is not None:
+            if args.sell_below is None:
+                raise SystemExit("--buy goes with --auto SCORE (it sells from each batch it buys)")
+            if args.dry_run:
+                raise SystemExit("--buy can't be a dry run (buying spends Murk); try --auto SCORE --dry-run first")
+            if args.buy < 1 or args.amount < 1:
+                raise SystemExit("--buy and --amount must be at least 1")
+        buy = (args.buy, args.amount) if args.buy is not None else None
         run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui, args.debug,
-            args.sell_below, args.dry_run)
+            args.sell_below, args.dry_run, buy)
         return 0
     return _scan_file(args, manager, scorer)
 

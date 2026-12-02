@@ -65,10 +65,12 @@ class AutoPilot:
 
     def status(self) -> str:
         """One line for the overlay."""
-        sold = "would sell" if self.dry_run else "sold"
-        counts = f"kept {self.kept}  ·  {sold} {self.sold}" + (f"  ·  unsure {self.unsure}" if self.unsure else "")
         mode = "Auto (dry run)" if self.dry_run else "Auto"
-        return f"{mode}  ·  {self.message}  ·  {counts}"
+        return f"{mode}  ·  {self.message}  ·  {self.counts()}"
+
+    def counts(self) -> str:
+        sold = "would sell" if self.dry_run else "sold"
+        return f"kept {self.kept}  ·  {sold} {self.sold}" + (f"  ·  unsure {self.unsure}" if self.unsure else "")
 
     def stop(self, why: str) -> None:
         if self.state != "stopped":
@@ -81,7 +83,10 @@ class AutoPilot:
             return
         busy = self.state in ("moving", "selling")  # a key was pressed, and the game hasn't shown the result yet
         if scene is None:
-            if busy:
+            if self.state == "selling" and self.last_relic:  # sold the last relic, and the popup closed with it
+                self.forget(self.from_place)
+                self._finish()
+            elif busy:
                 self.stop("the popup closed while waiting for the game")
             elif self.state != "done":
                 self.message = "waiting for the Small Jar popup"

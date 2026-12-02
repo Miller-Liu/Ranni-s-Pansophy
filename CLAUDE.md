@@ -4,7 +4,7 @@
 
 **Ranni** is a lightweight background helper for the game *Elden Ring Nightreign* (Windows, Steam). The goal: when the user presses a hotkey on a relic screen, it captures one frame, reads the selected relic's effects, applies the user's keep/sell rules, and shows the verdict as a click-through overlay.
 
-By default it is a **passive reader**: it never reads or writes game memory and never sends inputs to the game. The one exception is **auto mode** (`ranni run --auto SCORE`, `src/ranni/autopilot.py` + `src/ranni/keys.py`), which the user asked for and opted into knowing the Easy Anti-Cheat risk: it presses only right arrow (next relic) and 3 (sell) in Small Jar Bazaar, only while nightreign.exe is the active window, and stops on anything unexpected. Don't add other inputs or make it the default. Never read or write game memory.
+By default it is a **passive reader**: it never reads or writes game memory and never sends inputs to the game. The one exception is **auto mode** (`ranni run --auto SCORE`, `src/ranni/autopilot.py` + `src/ranni/keys.py`), which the user asked for and opted into knowing the Easy Anti-Cheat risk: it presses only right arrow (next relic) and 3 (sell) in Small Jar Bazaar, only while nightreign.exe is the active window, and stops on anything unexpected. **Full auto** (`--auto SCORE --buy ROUNDS [--amount N]`, `src/ranni/buyer.py`, asked for by the user 2026-12-01) also presses F (buy the relic the user highlighted in the shop / OK / dismiss the popup) and up (quantity), and only presses F on the quantity box once OCR shows the amount and OK highlighted (`screen/dialog.py`); it never moves the shop cursor. Don't add other inputs or make any of it the default. Never read or write game memory.
 
 **Save file (read-only)**: `ranni relics` reads the relics and vessels the user owns from `%APPDATA%/Nightreign/<id>/NR0000.sl2` (OK'd by the user 2026-12-01, read-only). It only ever reads the file into memory (decrypts AES-CBC entries, parses the inventory); never write to, copy over, or modify the save.
 
@@ -55,6 +55,7 @@ src/ranni/
     layout.py              line_below, union (wrapped effects)
     tracking.py            RowMemory (live): the row of relics left to right, lined up each frame by the order of their icons' colour fingerprints; each remembers its name, effects and score. TileMemory: the old per-tile memory, for `ranni scan`
     regions.py             LayoutFile / ScreenLayout: settings/layout.json, boxes as fractions of the screen (frame, relics, effects)
+    dialog.py              read_dialog: the shop's quantity box by OCR (OK button, numbers above it, is OK the brighter button)
     check.py               FrameCheck: the cheap Small Jar check (a line on all 4 sides of the saved popup frame), ~0.2 ms; snap() for setup
   relics/                KNOWING: text -> effect -> score. Pure Python, plain strings only, no screen imports
     manager.py             EffectManager: loads effects.json, decides which effect a line shows
@@ -75,7 +76,8 @@ src/ranni/
   reader.py              LiveReader: the per-frame live pipeline for one screen (check -> relics -> OCR when changed -> score -> track)
   app.py                 live mode wiring                                      Windows
   autopilot.py           auto mode: judge each relic (sell below SCORE / keep / unsure=keep), press, wait for the game; stops on anything odd
-  keys.py                SendInput scan codes (right, 3), only while nightreign.exe is in front   Windows
+  buyer.py               full auto: shop F -> quantity box (up x amount-1, check amount + OK highlighted) -> F -> AutoPilot row -> F dismiss, ROUNDS times
+  keys.py                SendInput scan codes (right, 3; up, f for full auto), only while nightreign.exe is in front   Windows
   save/                  READING THE SAVE (read-only): sl2.py decrypt entries, inventory.py owned relics + items by id,
                          gamedata.py + game_data.json (ids -> effect text, relic colour/deep, vessel slots; made by tools/make_game_data.py),
                          collection.py match each effect text to effects.json (MatchCache: .cache/save_matches.json)
