@@ -3,6 +3,7 @@ Reading the shop's quantity box (full auto, buyer.py): is it open, which number 
 that's highlighted (so F buys instead of cancelling)?
 
 There's no saved layout for it: the middle of the screen is read with OCR, and the box is found by its "OK" button.
+Buttons are looked at word by word: Windows OCR joins words on the same row into one line ("OK Cancel").
   - quantity: the numbers on the lines above OK (the box's other numbers, like the price, are there too; what matters
     is whether the wanted amount is among them, see Dialog.shows).
   - highlighted: the highlighted button is drawn brighter. The area around OK's text is compared with the area around
@@ -20,11 +21,11 @@ import cv2
 import numpy as np
 
 from ranni.screen import Box
-from ranni.screen.ocr import OcrEngine, OcrLine, read_text
+from ranni.screen.ocr import OcrEngine, OcrWord, read_text
 
 AREA = (0.2, 0.15, 0.6, 0.7)  # the part of the screen read: x, y, w, h as fractions (the box is in the middle)
-OK = re.compile(r"^\W*ok\W*$", re.IGNORECASE)
-BUTTON_MAX_CHARS = 12  # longer lines on OK's row are text, not buttons
+OK = re.compile(r"^\W*[o0]k\W*$", re.IGNORECASE)  # OCR sometimes reads the O as a zero
+BUTTON_MAX_CHARS = 12  # longer words on OK's row aren't buttons
 HOVER_RATIO = 1.15
 
 
@@ -45,15 +46,17 @@ def read_dialog(frame: np.ndarray, engine: OcrEngine) -> Dialog:
     gray = cv2.cvtColor(frame[y0:y0 + int(AREA[3] * height), x0:x0 + int(AREA[2] * width)], cv2.COLOR_BGR2GRAY)
     lines = [line for line in read_text(gray, engine) if line.box is not None]
     texts = " | ".join(line.text for line in lines)
-    ok = next((line for line in lines if OK.match(line.text)), None)
-    if ok is None or ok.box is None:
+    words = [word for line in lines for word in line.word_list()]
+    ok = next((word for word in words if OK.match(word.text)), None)
+    if ok is None:
         return Dialog(False, detail=f"no OK button; read: {texts}")
 
-    numbers = [int(n) for line in lines if line.box is not None and line.box[1] + line.box[3] <= ok.box[1]
+    top = ok.box[1]
+    numbers = [n for line in lines if line.box is not None and line.box[1] + line.box[3] <= top
                for n in _numbers(line.text)]
-    others = [line for line in lines if line is not ok and _same_row(line, ok) and len(line.text) <= BUTTON_MAX_CHARS]
+    others = [word for word in words if word is not ok and _same_row(word, ok) and _button_like(word.text)]
     ok_light = _brightness(gray, ok.box)
-    lights = {line.text: _brightness(gray, line.box) for line in others if line.box is not None}
+    lights = {word.text: _brightness(gray, word.box) for word in others}
     if not lights:
         highlighted: bool | None = True
     elif all(ok_light >= HOVER_RATIO * light for light in lights.values()):
@@ -73,9 +76,14 @@ def _numbers(text: str) -> list[int]:
     return [int(re.sub(r"[,.]", "", n)) for n in re.findall(r"\d+(?:[,.]\d{3})*", text)]
 
 
-def _same_row(line: OcrLine, ok: OcrLine) -> bool:
-    assert ok.box is not None
-    return abs(line.y - ok.y) <= ok.box[3] * 0.6
+def _same_row(word: OcrWord, ok: OcrWord) -> bool:
+    center = word.box[1] + word.box[3] / 2
+    return abs(center - (ok.box[1] + ok.box[3] / 2)) <= ok.box[3] * 0.6
+
+
+def _button_like(text: str) -> bool:
+    """A button's label (Cancel, Back...): a short word with at least 2 letters, not a stray symbol or digit."""
+    return len(text) <= BUTTON_MAX_CHARS and sum(c.isalpha() for c in text) >= 2
 
 
 def _brightness(gray: np.ndarray, box: Box) -> float:

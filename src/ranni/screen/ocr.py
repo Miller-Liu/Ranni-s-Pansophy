@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import cv2
@@ -13,10 +13,23 @@ from ranni.screen import Box
 
 
 @dataclass
+class OcrWord:
+    text: str
+    box: Box  # x, y, w, h in the image the engine was given
+
+
+@dataclass
 class OcrLine:
     text: str
     y: float  # vertical center of the line in the image the engine was given
     box: Box | None = None  # x, y, w, h of the line in that image
+    words: list[OcrWord] = field(default_factory=list)  # its words with their boxes, if the engine gives them
+
+    def word_list(self) -> list[OcrWord]:
+        """Its words; a line read without word boxes counts as one word."""
+        if self.words or self.box is None:
+            return self.words
+        return [OcrWord(self.text, self.box)]
 
 
 class OcrEngine(Protocol):
@@ -38,9 +51,15 @@ def read_text(image: np.ndarray, engine: OcrEngine) -> list[OcrLine]:
         for line in lines:
             line.y /= f
             if line.box is not None:
-                x, y, w, h = line.box
-                line.box = (round(x / f), round(y / f), round(w / f), round(h / f))
+                line.box = _scaled(line.box, f)
+            for word in line.words:
+                word.box = _scaled(word.box, f)
     return lines
+
+
+def _scaled(box: Box, f: float) -> Box:
+    x, y, w, h = box
+    return round(x / f), round(y / f), round(w / f), round(h / f)
 
 
 def default_engine() -> OcrEngine | None:

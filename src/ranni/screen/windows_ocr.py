@@ -17,7 +17,7 @@ from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap  # 
 from winrt.windows.media.ocr import OcrEngine  # pyright: ignore[reportMissingImports]  (Windows only: not installed on the Mac)
 from winrt.windows.storage.streams import DataWriter  # pyright: ignore[reportMissingImports]  (Windows only: not installed on the Mac)
 
-from ranni.screen.ocr import OcrLine
+from ranni.screen.ocr import OcrLine, OcrWord
 
 
 class WindowsOcr:
@@ -58,7 +58,9 @@ class WindowsOcr:
                 right = max(r.x + r.width for r in rects)
                 bottom = max(r.y + r.height for r in rects)
                 box = (round(left), round(top), round(right - left), round(bottom - top))
-                lines.append(OcrLine(line.text, (top + bottom) / 2, box))
+                words = [OcrWord(word.text, (round(r.x), round(r.y), round(r.width), round(r.height)))
+                         for word, r in zip(line.words, rects)]
+                lines.append(OcrLine(line.text, (top + bottom) / 2, box, words))
         return lines
 
 
