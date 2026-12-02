@@ -5,6 +5,8 @@
     ranni test                       runs over the game, pops up only while a set-up screen is detected (Windows)
     ranni run [--ui qt] [--debug]    live overlay (Windows): Ctrl+Alt+Space on/off, Ctrl+Alt+End quit
     ranni run --auto 8 [--dry-run]   also go through the row by itself, selling relics scoring below 8
+    ranni relics [--build TEXT]      read your relics from the save (read-only), print the best loadout per build
+    ranni relics --check             list the save's effect texts that effects.json words differently
 """
 
 from __future__ import annotations
@@ -54,6 +56,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--debug", action="store_true",
                    help="show how Ranni got its answer (layout, relics, OCR lines, matches, points) and print each read")
 
+    p = sub.add_parser("relics", help="read your relics from the save file (read-only) and print the best loadouts")
+    p.add_argument("--save", type=Path, help="the save file (default: the newest %%APPDATA%%/Nightreign/*/NR0000.sl2)")
+    p.add_argument("--profile", help="which profile in the save: its number (1-10) or name (default: the first)")
+    p.add_argument("--build", help="only builds whose name contains this, e.g. Duchess")
+    p.add_argument("--mode", choices=["normal", "deep", "both"], default="both",
+                   help="normal: 3 slots; deep: Deep of Night, 3 + 3 deep slots; both (default)")
+    p.add_argument("--top", type=int, default=3, help="how many vessels to show per build (the best one in full)")
+    p.add_argument("--check", action="store_true",
+                   help="list the effect texts from the save that effects.json words differently or doesn't have")
+
     args = parser.parse_args(argv)
     if args.cmd == "setup":
         if sys.platform != "win32":
@@ -74,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
     scorer = Scorer(args.builds, manager) if args.builds.exists() else None
     if scorer is None:
         print(f"note: no builds loaded from {args.builds}; relics won't be scored")
+
+    if args.cmd == "relics":
+        from ranni.loadout_report import relics_report
+
+        return relics_report(manager, scorer, args.save, args.profile, args.build, args.mode, args.top, args.check)
 
     if args.cmd == "run":
         if sys.platform != "win32":

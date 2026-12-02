@@ -38,6 +38,7 @@ uv run ranni run --ui qt --debug         # ...plus how it got there (every OCR l
 uv run ranni run --auto 8 --dry-run      # auto mode, trying it out: goes right through the row, never sells
 uv run ranni run --auto 8                # auto mode: sells relics scoring below 8, keeps the rest
 uv run ranni scan <screenshot> --debug   # one screenshot file, for checking things offline
+uv run ranni relics                      # your relics from the save: the best loadout for each build
 ```
 
 Hotkeys: **Ctrl+Alt+Space** turns live mode on/off (and stops auto mode), **Ctrl+Alt+End** quits.
@@ -192,6 +193,33 @@ alt-tab away it stops instead of typing into another program. Closing the popup 
 `--dry-run` judges everything but only presses →. Each decision is printed to the console
 (`auto: #3 Grand Scene · score 7 < 8 -> sold`), so you know what was sold.
 
+### 9. Best loadouts from your save (`save/`, `loadout.py`, `loadout_report.py`)
+
+`ranni relics` reads every relic and vessel you own from the save file and prints, for each build in `builds.json`,
+the best relics to put in which vessel: for normal expeditions (3 slots) and for Deep of Night (3 + 3 deep slots).
+It doesn't need the game running, and **only reads** the save; it never writes to it.
+
+1. **The save** (`save/sl2.py`): `%APPDATA%\Nightreign\<Steam ID>\NR0000.sl2` is a container of encrypted entries
+   (AES-128-CBC with the game's public key). Entries 0–9 are the profiles.
+2. **The inventory** (`save/inventory.py`): each relic's item id, 3 effect ids and 3 curse ids; the vessels owned.
+3. **What the ids mean** (`save/gamedata.py`, `game_data.json`): the game's own tables give each effect's official
+   text, each relic's colour and whether it's deep, and each vessel's slot colours (white = any colour). Made by
+   `tools/make_game_data.py` from the open-source save editor's game tables; rerun it after a game update.
+4. **Matching** (`save/collection.py`): each effect text goes through the same matcher as OCR lines. Where
+   `effects.json` words an effect differently (or doesn't have it), the closest one is taken and listed by
+   `ranni relics --check`. Matches are cached in `.cache/` until the effects files change (first run ~10 s, then <1 s).
+5. **Optimizing** (`loadout.py`): for each vessel the build's character can use (plus the grails), every combination
+   of the 15 best-fitting relics per slot is scored: effects add up, except non-stacking ones (`"stackable": false`),
+   which count once (the best level); a relic with a curse the build doesn't list can't be used.
+
+```powershell
+uv run ranni relics                      # every build, normal and Deep of Night
+uv run ranni relics --build Duchess      # only builds whose name has "Duchess"
+uv run ranni relics --mode normal        # normal | deep | both
+uv run ranni relics --check              # effect texts in the save that effects.json words differently
+uv run ranni relics --profile 2          # another profile in the save (number or name)
+```
+
 ### Threads (`app.py`)
 
 | Thread | Does |
@@ -216,10 +244,13 @@ src/ranni/
   reader.py             the per-frame live pipeline (check → tiles → OCR when changed → score → track)
   autopilot.py          auto mode's decisions
   keys.py               pressing keys in the game (only while it's the active window)
+  save/                 reading the save (read-only): decrypt, inventory, game tables, matching
+  loadout.py            the loadout optimizer; loadout_report.py prints `ranni relics`
   scan.py               lines → effects (by icons), deep relics, and `ranni scan` for screenshot files
   screen/               seeing: capture, cheap check, tiles, icon covering, OCR, line layout, row memory
   relics/               knowing: effects, patterns, matching, builds and scoring
   overlay/              showing: what to draw, the Qt and Tk windows, setup, `ranni test`, hotkeys
+tools/make_game_data.py remakes save/game_data.json from the game's tables (after a game update)
 interactive.py          type effect lines and watch every matching step and the score
 ```
 

@@ -6,6 +6,8 @@
 
 By default it is a **passive reader**: it never reads or writes game memory and never sends inputs to the game. The one exception is **auto mode** (`ranni run --auto SCORE`, `src/ranni/autopilot.py` + `src/ranni/keys.py`), which the user asked for and opted into knowing the Easy Anti-Cheat risk: it presses only right arrow (next relic) and 3 (sell) in Small Jar Bazaar, only while nightreign.exe is the active window, and stops on anything unexpected. Don't add other inputs or make it the default. Never read or write game memory.
 
+**Save file (read-only)**: `ranni relics` reads the relics and vessels the user owns from `%APPDATA%/Nightreign/<id>/NR0000.sl2` (OK'd by the user 2026-12-01, read-only). It only ever reads the file into memory (decrypts AES-CBC entries, parses the inventory); never write to, copy over, or modify the save.
+
 How the game shows relics: relic **tiles** show icons only; the effects appear only in one **details panel** (relic name + up to 3 effects, each with a small icon in front; wrapped effects are indented; an empty slot shows `-`) for the selected relic. Screens seen so far: Relic Rites (inventory grid), Small Jar Bazaar (purchase popup), End Screen (expedition rewards).
 
 ## Hard constraints and priorities
@@ -74,6 +76,11 @@ src/ranni/
   app.py                 live mode wiring                                      Windows
   autopilot.py           auto mode: judge each relic (sell below SCORE / keep / unsure=keep), press, wait for the game; stops on anything odd
   keys.py                SendInput scan codes (right, 3), only while nightreign.exe is in front   Windows
+  save/                  READING THE SAVE (read-only): sl2.py decrypt entries, inventory.py owned relics + items by id,
+                         gamedata.py + game_data.json (ids -> effect text, relic colour/deep, vessel slots; made by tools/make_game_data.py),
+                         collection.py match each effect text to effects.json (MatchCache: .cache/save_matches.json)
+  loadout.py             Optimizer: best relics per vessel for a build (colours, white = any, deep slots, non-stacking counted once)
+  loadout_report.py      `ranni relics`: prints the best loadouts per build; --check lists wording differences
   cli.py                 `ranni scan <image> [--debug]`, `ranni run`
 interactive.py           type lines, see every matching step and the score (logging at DEBUG shows EffectManager's steps)
 ```
@@ -82,7 +89,7 @@ Dependencies go one way: screen/ and relics/ never import each other or overlay/
 
 ## Tech stack
 
-`numpy`, `opencv-python-headless`, `regex` (fuzzy matching), `rapidfuzz` (quick similarity prefilter); Python's built-in `tkinter` (overlay `--ui tk`, setup window) and `pyside6-essentials` (overlay `--ui qt`, added 2026-11-30 at the user's request); on Windows `dxcam` + `mss` (capture) and the `winrt-*` packages (OCR) (platform markers in `pyproject.toml`). Managed with `uv`, Python 3.12: `uv sync` installs the project editable into `.venv/` and provides the `ranni` command.
+`numpy`, `opencv-python-headless`, `regex` (fuzzy matching), `rapidfuzz` (quick similarity prefilter); Python's built-in `tkinter` (overlay `--ui tk`, setup window) and `pyside6-essentials` (overlay `--ui qt`, added 2026-11-30 at the user's request); `cryptography` (AES for the save, 2026-12-01); on Windows `dxcam` + `mss` (capture) and the `winrt-*` packages (OCR) (platform markers in `pyproject.toml`). Managed with `uv`, Python 3.12: `uv sync` installs the project editable into `.venv/` and provides the `ranni` command.
 
 Prefer small, boring dependencies. Ask before adding anything heavy (ML frameworks, GUI toolkits).
 

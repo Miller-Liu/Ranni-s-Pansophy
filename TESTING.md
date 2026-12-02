@@ -90,6 +90,18 @@ whose effects didn't fully match ("unsure") are always kept, never sold. Don't p
 
 If keys don't do anything in game at all, the game may ignore simulated input: tell me.
 
+## 3c. Best loadouts from your save
+
+No game needed (it only reads the save file; it never changes it):
+
+1. `uv run ranni relics --check`: the header should show your profile's name and about as many relics as you have.
+   The lists are effect texts from your save that `effects.json` words differently or doesn't have; send me the output
+   if you want them lined up with the game's wording.
+2. `uv run ranni relics`: for each build, the best vessel and the relic for each slot, with each effect's points.
+   Check one in game (Relic Rites → that vessel): do the colours fit, and does it look like the best you have?
+3. If it says the save wasn't found, give it with `--save "C:\Users\<you>\AppData\Roaming\Nightreign\<id>\NR0000.sl2"`.
+   If it can't read it, close the game (or wait a moment, it may have been saving) and try again.
+
 ## 4. Your builds
 
 Edit `settings\builds.json`: for each character, each build, how many points each effect is worth.
