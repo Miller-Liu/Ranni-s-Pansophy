@@ -157,7 +157,7 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
                 if auto is not None and auto[2][0] != pilot_session:  # live was turned on (again): a new run
                     pilot_session, logged, bought_logged = auto[2][0], 0, 0
                     pilot = _new_pilot(auto[0], auto[1], reader)
-                    buyer = _new_buyer(pilot, engine, auto[3]) if auto[3] is not None else None
+                    buyer = _new_buyer(pilot, engine, auto[3], reader) if auto[3] is not None else None
                 frame = capture.grab()
                 grabbed = time.perf_counter()
                 scene = reader.look(frame)
@@ -194,7 +194,7 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
             capture.close()
 
 
-def _new_buyer(pilot: AutoPilot, engine: OcrEngine | None, buy: tuple[int, int]) -> Buyer:
+def _new_buyer(pilot: AutoPilot, engine: OcrEngine | None, buy: tuple[int, int], reader: LiveReader) -> Buyer:
     from ranni import keys
 
     rounds, amount = buy
@@ -203,7 +203,7 @@ def _new_buyer(pilot: AutoPilot, engine: OcrEngine | None, buy: tuple[int, int])
         if engine is None:
             return Dialog(False, detail="no OCR: the quantity box can't be read")
         return read_dialog(frame, engine)
-    return Buyer(pilot, keys.press, read, rounds, amount)
+    return Buyer(pilot, keys.press, read, rounds, amount, reader.start_over)
 
 
 def _new_pilot(sell_below: float, dry_run: bool, reader: LiveReader) -> AutoPilot:

@@ -9,7 +9,10 @@ cursor, it only presses F on whatever is highlighted. One round:
   3. counting  Press up AMOUNT - 1 times (the box starts at 1).
   4. checking  Only press F once the box shows AMOUNT and OK is the highlighted button. If it doesn't within
                CHECK_TIMEOUT (e.g. not enough Murk for that many, or Cancel is highlighted), stop.
-  5. buying    Wait for the relic popup (POPUP_TIMEOUT, else stop: probably not enough Murk).
+  5. buying    Wait for the relic popup (POPUP_TIMEOUT, else stop: probably not enough Murk), then for its relics to
+               stop moving (the popup opens with an animation): the row must look the same for SETTLE. Only then is
+               the row remembered from scratch (restart) and the auto pilot let in, so it never learns the row from
+               half-drawn tiles (it would then lose track of it right after pressing a key, and stop).
   6. row       The auto pilot goes through the row: sells below the score, keeps the rest.
   7. dismiss   When the row is done, press F to close the popup, and back to 1.
 Anything unexpected stops it (no guessing), as does Ctrl+Alt+Space. Keys are only sent while the game is in front.
@@ -34,6 +37,11 @@ KEY_GAP = 0.15  # seconds between up presses
 CHECK_WAIT = 0.3  # seconds after the last up before reading the box
 CHECK_TIMEOUT = 2.0  # the box must show the amount, with OK highlighted, within this
 POPUP_TIMEOUT = 8.0  # the relic popup must appear within this after buying
+SETTLE = 1.0  # seconds the new row must look the same before going through it
+SETTLE_TIMEOUT = 10.0  # the row must settle within this after appearing
+SNAP = 8  # pixels: tiles that moved less than this count as not moved
+
+RowLook = tuple[tuple[tuple[int, ...], ...], int | None]  # where the row's tiles are (rounded), which is selected
 DONE_WAIT = 0.3  # seconds after the row is done before dismissing the popup
 DISMISS_TIMEOUT = 3.0  # the popup must close within this after F
 ROW_GONE_TIMEOUT = 3.0  # the popup closing in the middle of a row: stop if it doesn't come back within this
@@ -41,11 +49,15 @@ ROW_GONE_TIMEOUT = 3.0  # the popup closing in the middle of a row: stop if it d
 
 class Buyer:
     def __init__(self, pilot: AutoPilot, press: Callable[[str], None], read: Callable[[np.ndarray], Dialog],
-                 rounds: int, amount: int):
-        """press(key): "f" or "up" in the game. read(frame): the quantity box on the screen."""
+                 rounds: int, amount: int, restart: Callable[[], None] = lambda: None):
+        """
+        press(key): "f" or "up" in the game. read(frame): the quantity box on the screen. restart(): have the reader
+        remember the row from scratch (reader.LiveReader.start_over).
+        """
         self.pilot = pilot
         self.press = press
         self.read = read
+        self.restart = restart
         self.rounds = rounds
         self.amount = amount
         self.state = "start"  # start, shop, opening, counting, checking, buying, row, dismissing, done, stopped
@@ -56,6 +68,7 @@ class Buyer:
         self.gone_since: float | None = None  # since when the relic popup isn't showing
         self.ups_left = 0
         self.done_at: float | None = None  # when the auto pilot finished the current row
+        self.steady: tuple[RowLook, float] | None = None  # after buying: how the row looks, and since when
 
     @property
     def running(self) -> bool:
@@ -78,10 +91,11 @@ class Buyer:
             self.gone_since = self.gone_since if self.gone_since is not None else now
         else:
             self.gone_since = None
-        self.pilot.step(scene, now)  # it sees every frame, to notice new rows; it only acts in its own rows
-        if self.pilot.state == "stopped":
-            self.stop(f"auto mode {self.pilot.message}")
-            return
+        if self.state != "buying":  # while a new popup settles, the auto pilot isn't shown it yet
+            self.pilot.step(scene, now)  # it sees every other frame, to notice new rows; it only acts in its own rows
+            if self.pilot.state == "stopped":
+                self.stop(f"auto mode {self.pilot.message}")
+                return
         getattr(self, f"_{self.state}")(scene, frame, now)
 
     def _start(self, scene: Scene | None, frame: np.ndarray, now: float) -> None:
@@ -143,10 +157,22 @@ class Buyer:
             self.stop(f"{why}; nothing bought ({dialog.detail})")
 
     def _buying(self, scene: Scene | None, frame: np.ndarray, now: float) -> None:
-        if scene is not None:
+        if scene is None or not scene.tiles:
+            self.steady = None
+            if now - self.since > POPUP_TIMEOUT:
+                self.stop("no relics appeared after buying (not enough Murk?)")
+            return
+        look = _row_look(scene)
+        if self.steady is None or self.steady[0] != look:
+            self.steady = (look, now)
+            self.message = "waiting for the new relics to settle"
+        elif now - self.steady[1] >= SETTLE:
+            self.steady = None
+            self.restart()  # remember the row from this settled view; the pilot sees it as a new row next frame
             self._go("row", now, "going through the new relics")
-        elif now - self.since > POPUP_TIMEOUT:
-            self.stop("no relics appeared after buying (not enough Murk?)")
+            return
+        if now - self.since > POPUP_TIMEOUT + SETTLE_TIMEOUT:
+            self.stop("the new relics never stopped moving")
 
     def _row(self, scene: Scene | None, frame: np.ndarray, now: float) -> None:
         if self.pilot.state != "done":
@@ -180,3 +206,9 @@ class Buyer:
         except Exception as error:  # e.g. the game isn't the active window: no key was sent
             self.stop(str(error))
             return False
+
+
+def _row_look(scene: Scene) -> RowLook:
+    """What the row looks like, roughly: where its tiles are and which is selected (small shifts don't count)."""
+    tiles = tuple(tuple(round(v / SNAP) for v in tile) for tile in scene.tiles)
+    return tiles, scene.selected

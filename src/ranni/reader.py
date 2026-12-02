@@ -109,7 +109,7 @@ class LiveReader:
             if self.unplaced_since is None:
                 self.unplaced_since = now
             elif now - self.unplaced_since >= RESTART_AFTER:  # a different row: start over with this one
-                self._start_over()
+                self.start_over()
                 places = self.row.place(looks)
         else:
             self.unplaced_since = None
@@ -156,9 +156,9 @@ class LiveReader:
         if self.gone_since is None:
             self.gone_since = now
         elif now - self.gone_since >= FORGET_AFTER and (self.row.relics or self.read is not None):
-            self._start_over()
+            self.start_over()
 
-    def _start_over(self) -> None:
+    def start_over(self) -> None:
         """A new row of relics: forget the old one, and what was read from it."""
         self.row.forget()
         self.previous = self.read = self.read_from = self.selected = self.stored = None
