@@ -580,7 +580,7 @@
 		},
 		{
 			"name": "[Guardian] Increased skill duration",
-			"pattern": "\\[Guardian\\] Increased skill duration",
+			"pattern": "\\[Guardian\\] Increased duration for Character Skill",
 			"stackable": false,
 			"description": "Allows you to briefly charge this skill to trigger a much bigger AoE and longer lasting tornado. Can block projectile attacks."
 		},
