@@ -10,11 +10,13 @@ Threads:
             While not live it does nothing at all (not even the check), so Ranni costs the game nothing.
             With --auto, each time live is turned on a new AutoPilot (autopilot.py) goes through the row from the
             selected relic, pressing keys from this thread; turning live off stops it.
-            With --buy too, a Buyer (buyer.py) drives the AutoPilot: buy in the shop, go through the row, dismiss,
-            again.
+            With --buy instead, a Buyer (buyer.py): buy in the shop, go through the batch by counting (batch.py),
+            dismiss, again. With --lock, the keyboard and mouse are locked out while it runs (lock.py).
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 import queue
 import signal
@@ -22,13 +24,10 @@ import threading
 import time
 import traceback
 
-import numpy as np
-
 from ranni.screen.capture import open_capture
 from ranni.relics.manager import EffectManager
 from ranni.overlay.hotkeys import MOD_ALT, MOD_CONTROL, VK_END, VK_SPACE, Hotkeys
-from ranni.screen.dialog import Dialog, read_dialog
-from ranni.screen.ocr import OcrEngine, default_engine
+from ranni.screen.ocr import default_engine
 from ranni.overlay import open_overlay
 from ranni.overlay.view import debug_report, debug_view, live_view, status_chip
 from ranni.autopilot import AutoPilot
@@ -38,17 +37,22 @@ from ranni.scan import Scene
 from ranni.relics.builds import Scorer
 from ranni.screen.regions import ScreenLayout
 
+if TYPE_CHECKING:
+    from ranni.lock import InputLock
+
 WAITING = "Ranni  ·  waiting for Small Jar Bazaar"
 
 
 def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str = "auto",
         interval: float = 0.1, show_text_boxes: bool = False, ui: str = "tk", debug: bool = False,
-        sell_below: float | None = None, dry_run: bool = False, buy: tuple[int, int] | None = None) -> None:
+        sell_below: float | None = None, dry_run: bool = False, buy: tuple[int, int] | None = None,
+        lock: bool = False) -> None:
     """
     debug: also show how Ranni got there (overlay/view.py debug_view), and print every read to the console.
     sell_below: auto mode: sell relics scoring below this, keep the rest, until the last relic (autopilot.py).
     dry_run: auto mode presses right only, never sells.
     buy: full auto (buyer.py), (rounds, amount): buy `amount` of the highlighted shop relic, `rounds` times.
+    lock: with buy: lock the keyboard and mouse out while full auto runs (lock.py).
     """
     overlay = open_overlay(ui)  # before any capture: it makes the process see real pixels
     if not overlay.hidden_from_capture:
@@ -67,11 +71,20 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     hotkeys.start()
     for error in hotkeys.errors:
         print("warning:", error)
+    input_lock = None
+    if lock and buy is not None:
+        from ranni.lock import InputLock
+
+        input_lock = InputLock(lambda: events.put("toggle"), lambda: events.put("quit"))
+        input_lock.start()
     auto = (sell_below, dry_run, session, buy) if sell_below is not None else None
     scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop,
-                                                        results, debug, auto), daemon=True, name="scanner")
+                                                        results, debug, auto, input_lock),
+                               daemon=True, name="scanner")
     scanner.start()
     signal.signal(signal.SIGINT, lambda *_: events.put("quit"))  # Ctrl+C in the console
+
+    last_toggle = [0.0]
 
     def tick() -> None:
         while not events.empty():
@@ -79,8 +92,13 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
             if event == "quit":
                 overlay.quit()
                 return
+            if time.monotonic() - last_toggle[0] < 0.4:  # the same press seen twice (the lock and the hotkey)
+                continue
+            last_toggle[0] = time.monotonic()
             if live.is_set():
                 live.clear()
+                if input_lock is not None:
+                    input_lock.hold(False)
                 overlay.draw([])
                 print("live: off")
             else:
@@ -106,6 +124,9 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
               f"times,\n  SELLS relics scoring below {sell_below:g} from each batch, and closes the popup (F).\n"
               "  Start in the Small Jar shop with the relic to buy highlighted and the game in front. "
               "Ctrl+Alt+Space stops it.")
+        if input_lock is not None:
+            print("  --lock: your keyboard and mouse are locked while it runs; Ctrl+Alt+Space unlocks "
+                  "(Ctrl+Alt+Del always works).")
     elif sell_below is not None:
         what = "only presses right (dry run)" if dry_run else f"SELLS relics scoring below {sell_below:g} (presses 3)"
         print(f"AUTO MODE: once live, Ranni {what} and goes right until the last relic.\n"
@@ -114,6 +135,9 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     try:
         overlay.run()
     finally:
+        if input_lock is not None:
+            input_lock.hold(False)
+            input_lock.stop()
         stop.set()
         live.set()  # wake the scanner so it can exit
         hotkeys.stop()
@@ -133,7 +157,8 @@ def _status(timings: dict[str, float], detailed: bool) -> str:
 def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, capture_kind: str,
                interval: float, live: threading.Event, stop: threading.Event,
                results: queue.Queue[Scene | str], debug: bool,
-               auto: tuple[float, bool, list[int], tuple[int, int] | None] | None) -> None:
+               auto: tuple[float, bool, list[int], tuple[int, int] | None] | None,
+               input_lock: InputLock | None = None) -> None:
     capture = engine = reader = None
     pilot: AutoPilot | None = None
     buyer: Buyer | None = None
@@ -142,6 +167,8 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
     try:
         while not stop.is_set():
             if not live.wait(timeout=0.5) or stop.is_set():
+                if input_lock is not None:
+                    input_lock.hold(False)  # live is off: never stay locked
                 continue
             started = time.perf_counter()
             try:
@@ -156,13 +183,16 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
                 assert reader is not None
                 if auto is not None and auto[2][0] != pilot_session:  # live was turned on (again): a new run
                     pilot_session, logged, bought_logged = auto[2][0], 0, 0
-                    pilot = _new_pilot(auto[0], auto[1], reader)
-                    buyer = _new_buyer(pilot, engine, auto[3], reader) if auto[3] is not None else None
+                    buy = auto[3]
+                    pilot = _new_pilot(auto[0], auto[1], reader) if buy is None else None
+                    buyer = _new_buyer(auto[0], buy, reader) if buy is not None else None
                 frame = capture.grab()
                 grabbed = time.perf_counter()
                 scene = reader.look(frame)
                 if buyer is not None:
-                    buyer.step(scene, frame, time.monotonic())
+                    buyer.step(scene, time.monotonic())
+                    if input_lock is not None and live.is_set():
+                        input_lock.hold(buyer.running)
                 elif pilot is not None:
                     pilot.step(scene, time.monotonic())
                 if pilot is not None:
@@ -194,16 +224,11 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
             capture.close()
 
 
-def _new_buyer(pilot: AutoPilot, engine: OcrEngine | None, buy: tuple[int, int], reader: LiveReader) -> Buyer:
+def _new_buyer(sell_below: float, buy: tuple[int, int], reader: LiveReader) -> Buyer:
     from ranni import keys
 
     rounds, amount = buy
-
-    def read(frame: np.ndarray) -> Dialog:
-        if engine is None:
-            return Dialog(False, detail="no OCR: the quantity box can't be read")
-        return read_dialog(frame, engine)
-    return Buyer(pilot, keys.press, read, rounds, amount,
+    return Buyer(sell_below, keys.press, rounds, amount, reader.row.remove,
                  lambda: reader.start_over("full auto: the new relics settled"))
 
 

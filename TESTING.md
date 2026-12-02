@@ -94,11 +94,13 @@ If keys don't do anything in game at all, the game may ignore simulated input: t
 
 1. In the Small Jar shop, put the cursor on the relic to buy. Click the game so it's in front.
 2. Start small: `uv run ranni run --auto 8 --buy 1 --amount 2 --ui qt`, then **Ctrl+Alt+Space**.
-3. Watch: F (quantity box) → ↑ once → F (buys 2) → the row is sold/kept → F closes the popup → "done: bought 1 times".
-4. The console prints what it read in the quantity box if it stops (`numbers [...]; brightness OK 120 vs Cancel 60;
-   read: ...`). If it stops with "can't tell if OK is the highlighted button" or "doesn't show 2" while the box looks
-   right, send me that line: the thresholds are guesses until then.
+3. Watch: F (quantity box) → ↑ once → F (buys 2) → "waiting for the new relics to settle" → `full auto:  1/2 ...`,
+   `2/2 ...` → "batch done" → F closes the popup → "done: bought 1 times".
+4. If the quantity box opens slower than Ranni presses ↑ (the count ends up wrong), tell me: the waits are guesses.
 5. Then for real: `uv run ranni run --auto 8 --buy 5 --amount 10 --ui qt`.
+6. The lock: add `--lock`. While it runs, your keys and mouse should do nothing (the console says "lock: keyboard and
+   mouse locked"). Press **Ctrl+Alt+Space**: it must stop and unlock ("lock: ... unlocked"). If the lock ever doesn't
+   let go: **Ctrl+Alt+Del** → Task Manager → end Python.
 
 ## 3c. Best loadouts from your save
 

@@ -194,20 +194,27 @@ alt-tab away it stops instead of typing into another program. Closing the popup 
 `--dry-run` judges everything but only presses →. Each decision is printed to the console
 (`auto: #3 Grand Scene · score 7 < 8 -> sold`), so you know what was sold.
 
-### 8b. Full auto (`buyer.py`, `screen/dialog.py`)
+### 8b. Full auto (`buyer.py`, `batch.py`, `lock.py`)
 
 Three tiers: `ranni run` only rates (no keys); `--auto 8` sells/keeps the relics on screen; `--auto 8 --buy 5
 --amount 10` also buys. Highlight the relic to buy in the Small Jar shop (normal, deep...) and turn live on. Each round:
 
-1. **F** on the highlighted relic (Ranni never moves the shop cursor) → the quantity box opens at 1.
-2. **↑** amount − 1 times. Then OCR reads the box: only if it shows the amount **and** OK is the highlighted button
-   (brighter than Cancel) does it press **F**. Otherwise it stops with nothing bought (e.g. not enough Murk).
-3. The relic popup appears → auto mode goes through the row as above.
-4. Row done → **F** closes the popup (skipped if it closed by itself) → back to 1, until `--buy` rounds are bought.
+1. Blind, on timers: **F** on the highlighted relic (opens the quantity box at 1), **↑** amount − 1 times, **F** (buy).
+2. The relic popup appears → wait until its relics stop moving (it opens with an animation).
+3. Go through exactly `--amount` relics by counting: rate, **3** (sell) or **→** (keep), wait for the next relic's
+   effects, repeat. No row tracking: it knows how many it bought. If the game bought fewer (Murk ran short) or a key
+   got lost, the leftover steps land on the last relic (→ does nothing) or a relic is left unrated (kept); what it
+   sells is always the relic it just rated on screen.
+4. **F** closes the popup (skipped if it closed by itself) → back to 1, until `--buy` rounds are bought.
 
-It stops on anything unexpected: the box doesn't open, the popup doesn't appear (8 s), doesn't close, the game isn't
-in front. `--buy` can't be combined with `--dry-run` (buying spends Murk). If it stops in the quantity box, the box is
-left open: close it yourself.
+3 and → are only pressed while the relic popup shows. It stops if the popup doesn't appear (8 s), doesn't close, or the
+game isn't in front. `--buy` can't be combined with `--dry-run` (buying spends Murk). If it stops after buying with
+"no relics appeared", the quantity box may still be open: close it yourself. Being blind, if the first F doesn't open
+the box, the ↑ presses move the shop's cursor: check it before running again.
+
+`--lock` locks your keyboard and mouse out while full auto runs (low-level hooks drop your input; Ranni's own keys,
+key releases and **Ctrl+Alt+Space** / **Ctrl+Alt+End** still work). It unlocks when full auto finishes or stops, when
+live is turned off, or if Ranni quits or crashes. **Ctrl+Alt+Del** always works. A gamepad isn't locked.
 
 ### 9. Best loadouts from your save (`save/`, `loadout.py`, `loadout_report.py`)
 
@@ -259,7 +266,8 @@ src/ranni/
   app.py                live mode: threads, hotkeys, overlay, auto mode
   reader.py             the per-frame live pipeline (check → tiles → OCR when changed → score → track)
   autopilot.py          auto mode's decisions
-  buyer.py              full auto: buy in the shop, run auto mode on the batch, close it, again
+  buyer.py              full auto: buy in the shop, go through the batch (batch.py), close it, again
+  lock.py               --lock: keeps your keyboard and mouse out while full auto runs
   keys.py               pressing keys in the game (only while it's the active window)
   save/                 reading the save (read-only): decrypt, inventory, game tables, matching
   loadout.py            the loadout optimizer; loadout_report.py prints `ranni relics`
