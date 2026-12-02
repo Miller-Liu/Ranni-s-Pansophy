@@ -203,7 +203,8 @@ def _new_buyer(pilot: AutoPilot, engine: OcrEngine | None, buy: tuple[int, int],
         if engine is None:
             return Dialog(False, detail="no OCR: the quantity box can't be read")
         return read_dialog(frame, engine)
-    return Buyer(pilot, keys.press, read, rounds, amount, reader.start_over)
+    return Buyer(pilot, keys.press, read, rounds, amount,
+                 lambda: reader.start_over("full auto: the new relics settled"))
 
 
 def _new_pilot(sell_below: float, dry_run: bool, reader: LiveReader) -> AutoPilot:

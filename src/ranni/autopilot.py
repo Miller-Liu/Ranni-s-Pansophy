@@ -93,9 +93,9 @@ class AutoPilot:
             return
         if scene.batch != self.batch:  # a new row of relics (a new popup)
             if busy:
-                self.stop("the row of relics started over while waiting for the game")
+                self.stop(f"the row of relics started over while waiting for the game ({scene.batch_why})")
                 return
-            self._new_row(scene.batch)
+            self._new_row(scene.batch, scene.batch_why)
         if self.state == "done":
             return
         self.arrow.append(scene.more_right)
@@ -123,7 +123,7 @@ class AutoPilot:
         if self._ready(scene, now):
             self._act(scene, place, now)
 
-    def _new_row(self, batch: int) -> None:
+    def _new_row(self, batch: int, why: str = "") -> None:
         first = self.batch is None
         self.batch = batch
         self.rows += 1
@@ -132,7 +132,7 @@ class AutoPilot:
         self.state = "judge"
         self.message = "reading the first relic" if first else f"row {self.rows}: reading the first relic"
         if not first:
-            self.log.append(f"row {self.rows}")
+            self.log.append(f"row {self.rows}" + (f" (new row: {why})" if why else ""))
 
     def _arrived(self, scene: Scene, place: int | None, now: float) -> bool:
         """Whether the game shows the result of the last key press."""

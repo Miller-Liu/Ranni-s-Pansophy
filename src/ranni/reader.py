@@ -64,6 +64,7 @@ class LiveReader:
         self.selected: Box | None = None  # the last tile seen selected
         self.gone_since: float | None = None  # when the popup was last seen closing
         self.unplaced_since: float | None = None  # since when the visible relics don't line up with the row
+        self.why = "first look"  # why the current row was started
 
     def look(self, image: np.ndarray) -> Scene | None:
         """Everything the overlay needs for this frame, or None while the screen isn't showing."""
@@ -109,7 +110,8 @@ class LiveReader:
             if self.unplaced_since is None:
                 self.unplaced_since = now
             elif now - self.unplaced_since >= RESTART_AFTER:  # a different row: start over with this one
-                self.start_over()
+                self.start_over(f"the {len(tiles)} relics on screen didn't match the {len(self.row.relics)} "
+                                f"remembered for {RESTART_AFTER:g}s")
                 places = self.row.place(looks)
         else:
             self.unplaced_since = None
@@ -129,7 +131,7 @@ class LiveReader:
                       panel=to_pixels(self.layout.effects, image), frame=to_pixels(self.layout.frame, image),
                       glow=border_brightness(image, tiles))
         scene.places = places or []
-        scene.batch = self.row.batch
+        scene.batch, scene.batch_why = self.row.batch, self.why
         scene.more_right = more_to_the_right(image, tiles)
         scene.memory = [(r.name, r.label, r.effects) for r in self.row.relics]
         if last is not None:  # what was read from the effects area
@@ -156,10 +158,11 @@ class LiveReader:
         if self.gone_since is None:
             self.gone_since = now
         elif now - self.gone_since >= FORGET_AFTER and (self.row.relics or self.read is not None):
-            self.start_over()
+            self.start_over(f"the popup was out of sight for {FORGET_AFTER:g}s")
 
-    def start_over(self) -> None:
+    def start_over(self, why: str = "asked to start over") -> None:
         """A new row of relics: forget the old one, and what was read from it."""
+        self.why = why
         self.row.forget()
         self.previous = self.read = self.read_from = self.selected = self.stored = None
         self.unplaced_since = None

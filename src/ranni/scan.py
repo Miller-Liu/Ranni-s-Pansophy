@@ -54,6 +54,7 @@ class Scene:
     steady: bool = False  # live mode: the effects area looks the same as when it was read
     more_right: bool = False  # live mode: the row's ">" arrow shows (more relics to the right)
     batch: int = 0  # live mode: which row of relics this is (goes up each time a new popup's row starts)
+    batch_why: str = ""  # live mode: why that row was started (printed by auto mode, to see why rows restart)
     auto: tuple[str, str] | None = None  # auto mode: its state (judge, moving, selling, done, stopped) and status line
 
 
