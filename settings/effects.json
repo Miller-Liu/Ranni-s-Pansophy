@@ -150,7 +150,7 @@
 		},
 		{
 			"name": "Dormant Power Helps Discover Weapons",
-			"pattern": "Dormant Power Helps Discover (?P<weapon>Dagger|Straight Sword|Greatsword|Colossal Sword|Curved Sword|Curved Greatsword|Katana|Twinblade|Thrusting Sword|Heavy Thrusting Sword|Axe|Greataxe|Hammer|Great Hammer|Flail|Spear|Great Spear|Halberd|Reaper|Whip|Fist|Claw|Colossal Weapon|Torche|Bow|Greatbow|Crossbow|Ballista|Stave|Sacred Seal)s",
+			"pattern": "Dormant Power Helps Discover (?P<weapon>Dagger|Straight Sword|Greatsword|Colossal Sword|Curved Sword|Curved Greatsword|Katana|Twinblade|Thrusting Sword|Heavy Thrusting Sword|Axe|Greataxe|Hammer|Great Hammer|Flail|Spear|Great Spear|Halberd|Reaper|Whip|Fist|Claw|Colossal Weapon|Torche|Bow|Greatbow|Crossbow|Ballista|Stave|Sacred Seal|Small Shield|Medium Shield|Greatshield)s",
 			"stackable": false,
 			"description": "Changes the preferred weapon class to the specified class, making it more likely to obtain it",
 			"note": ""
