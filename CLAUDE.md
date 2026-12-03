@@ -77,7 +77,7 @@ src/ranni/
   autopilot.py           auto mode: judge each relic (sell below SCORE / keep / unsure=keep), press, wait for the game; stops on anything odd
   buyer.py               full auto: blind F, up x amount-1, F -> wait for the popup + settle -> BatchPilot -> F dismiss, ROUNDS times
   batch.py               full auto's pilot: goes through exactly AMOUNT relics by counting (judge, 3/right, wait for a new read)
-  lock.py                full auto's input lock (always on with --buy): low-level keyboard/mouse hooks drop the user's input while full auto runs   Windows
+  lock.py                full auto's input lock (always on with --buy), run in a helper process (`python -m ranni.lock`) so Windows doesn't drop the slow mouse hook: low-level keyboard/mouse hooks drop the user's input while full auto runs   Windows
   keys.py                SendInput scan codes (right, 3; up, f for full auto), only while nightreign.exe is in front   Windows
   save/                  READING THE SAVE (read-only): sl2.py decrypt entries, inventory.py owned relics + items by id,
                          gamedata.py + game_data.json (ids -> effect text, relic colour/deep, vessel slots; made by tools/make_game_data.py),
