@@ -58,8 +58,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="with --auto: full auto: buy the relic highlighted in the shop, go through the batch, close "
                         "it, ROUNDS times")
     p.add_argument("--amount", type=int, default=10, help="with --buy: how many to buy each time (default 10)")
-    p.add_argument("--lock", action="store_true",
-                   help="with --buy: lock your keyboard and mouse out while full auto runs (Ctrl+Alt+Space unlocks)")
+    p.add_argument("--no-lock", action="store_true",
+                   help="with --buy: don't lock your keyboard and mouse while full auto runs (they're locked by "
+                        "default; Ctrl+Alt+Space stops and unlocks)")
     p.add_argument("--debug", action="store_true",
                    help="show how Ranni got its answer (layout, relics, OCR lines, matches, points) and print each read")
 
@@ -117,11 +118,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit("--buy can't be a dry run (buying spends Murk); try --auto SCORE --dry-run first")
             if args.buy < 1 or args.amount < 1:
                 raise SystemExit("--buy and --amount must be at least 1")
-        if args.lock and args.buy is None:
-            raise SystemExit("--lock goes with --buy (it locks the keyboard and mouse while full auto runs)")
+        if args.no_lock and args.buy is None:
+            raise SystemExit("--no-lock goes with --buy (only full auto locks the keyboard and mouse)")
         buy = (args.buy, args.amount) if args.buy is not None else None
         run(manager, scorer, layout, args.capture, args.interval, args.text_boxes, args.ui, args.debug,
-            args.sell_below, args.dry_run, buy, args.lock)
+            args.sell_below, args.dry_run, buy, not args.no_lock)
         return 0
     return _scan_file(args, manager, scorer)
 

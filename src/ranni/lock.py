@@ -1,5 +1,5 @@
 """
-Input lock for full auto (`ranni run --auto 8 --buy 5 --lock`): while full auto runs, your keyboard and mouse don't
+Input lock for full auto (`ranni run --auto 8 --buy 5`; on unless --no-lock): while full auto runs, your keyboard and mouse don't
 reach any program, so nothing can get in the way of the keys Ranni presses. Windows only.
 
 UNTESTED: written on macOS.

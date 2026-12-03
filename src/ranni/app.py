@@ -52,7 +52,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     sell_below: auto mode: sell relics scoring below this, keep the rest, until the last relic (autopilot.py).
     dry_run: auto mode presses right only, never sells.
     buy: full auto (buyer.py), (rounds, amount): buy `amount` of the highlighted shop relic, `rounds` times.
-    lock: with buy: lock the keyboard and mouse out while full auto runs (lock.py).
+    lock: with buy: lock the keyboard and mouse out while full auto runs (lock.py); on unless --no-lock.
     """
     overlay = open_overlay(ui)  # before any capture: it makes the process see real pixels
     if not overlay.hidden_from_capture:

@@ -1,6 +1,6 @@
 """
 Full auto (`ranni run --auto 8 --buy 5 --amount 10`): buy relics in the Small Jar Bazaar shop, go through each batch,
-and buy again, ROUNDS times. With --lock, your keyboard and mouse are locked out meanwhile (lock.py).
+and buy again, ROUNDS times. Your keyboard and mouse are locked out meanwhile (lock.py; --no-lock to not).
 
 Before starting, highlight the relic you want to buy in the shop (normal, deep, ...). Buying is done blind, on timers,
 without reading the shop's quantity box:

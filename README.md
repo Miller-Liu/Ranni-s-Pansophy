@@ -212,7 +212,7 @@ game isn't in front. `--buy` can't be combined with `--dry-run` (buying spends M
 "no relics appeared", the quantity box may still be open: close it yourself. Being blind, if the first F doesn't open
 the box, the ↑ presses move the shop's cursor: check it before running again.
 
-`--lock` locks your keyboard and mouse out while full auto runs (low-level hooks drop your input; Ranni's own keys,
+Full auto locks your keyboard and mouse out while it runs (`--no-lock` turns that off) (low-level hooks drop your input; Ranni's own keys,
 key releases and **Ctrl+Alt+Space** / **Ctrl+Alt+End** still work). It unlocks when full auto finishes or stops, when
 live is turned off, or if Ranni quits or crashes. **Ctrl+Alt+Del** always works. A gamepad isn't locked.
 
@@ -267,7 +267,7 @@ src/ranni/
   reader.py             the per-frame live pipeline (check → tiles → OCR when changed → score → track)
   autopilot.py          auto mode's decisions
   buyer.py              full auto: buy in the shop, go through the batch (batch.py), close it, again
-  lock.py               --lock: keeps your keyboard and mouse out while full auto runs
+  lock.py               full auto's input lock: keeps your keyboard and mouse out while full auto runs
   keys.py               pressing keys in the game (only while it's the active window)
   save/                 reading the save (read-only): decrypt, inventory, game tables, matching
   loadout.py            the loadout optimizer; loadout_report.py prints `ranni relics`
