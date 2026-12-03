@@ -15,8 +15,11 @@ without reading the shop's quantity box:
   4. row       A BatchPilot (batch.py) goes through exactly AMOUNT relics: sells below the score, keeps the rest.
   5. dismiss   Press F to close the popup (unless it closed by itself: everything sold), and back to 1.
 The one thing still checked on screen besides the relics' effects is whether the relic popup is showing: 3 and right
-are only pressed while it is, and F only at the steps above. Ctrl+Alt+Space stops everything; keys are only sent
-while the game is in front.
+are only pressed while it is, and F only at the steps above. Ctrl+Alt+Space stops everything.
+
+Pausing: keys are only sent while the game is in front. If it isn't (e.g. a touchpad gesture opened Task View, which
+the input lock can't block), full auto pauses: nothing is pressed, the lock lets go, and the waits stop counting.
+resume() (Ctrl+Alt+Space, once the game is back in front) goes on from the same step, each wait starting over.
 
 The buyer only decides; pressing keys is passed in, so it can be tested without a game.
 """
@@ -26,6 +29,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from ranni.batch import BatchPilot, Tally
+from ranni.keys import NotInGame
 from ranni.scan import Scene
 
 SHOP_WAIT = 0.8  # seconds the popup must be gone before buying (its closing animation)
@@ -47,10 +51,11 @@ RowLook = tuple[tuple[tuple[int, ...], ...], int | None]  # where the row's tile
 class Buyer:
     def __init__(self, threshold: float, press: Callable[[str], None], rounds: int, amount: int,
                  forget: Callable[[int], None] = lambda place: None, restart: Callable[[], None] = lambda: None,
-                 skip_animation: bool = False):
+                 skip_animation: bool = False, in_game: Callable[[], bool] = lambda: True):
         """
         threshold: sell relics scoring below it. press(key): "f", "up", "down", "3" or "right" in the game.
         amount: 1 to MAX_AMOUNT. skip_animation: press F once more after buying, to skip the opening animation.
+        in_game(): whether the game is in front (if not, it pauses).
         forget(place): a relic of the reader's row was sold. restart(): have the reader remember the row from scratch.
         """
         self.threshold = threshold
@@ -60,6 +65,8 @@ class Buyer:
         self.forget = forget
         self.restart = restart
         self.skip_animation = skip_animation
+        self.in_game = in_game
+        self.paused = False
         self.skipped = False  # this round's skip F was pressed
         self.state = "start"  # start, shop, buying, waiting, settling, row, dismissing, done, stopped
         self.message = "starting"
@@ -86,15 +93,42 @@ class Buyer:
             self.state, self.message = "stopped", f"stopped: {why}"
             self.log.append(self.message)
 
+    def pause(self, why: str) -> None:
+        if self.running and not self.paused:
+            self.paused = True
+            self.message = f"paused: {why}. Click back into the game, then Ctrl+Alt+Space to resume"
+            self.log.append(f"paused: {why}")
+
+    def resume(self, now: float) -> bool:
+        """Go on after a pause, if the game is in front again. Every wait starts over."""
+        if not self.paused:
+            return False
+        if not self.in_game():
+            self.message = "still paused: click back into the game first, then Ctrl+Alt+Space"
+            return False
+        self.paused = False
+        self.since, self.gone_since, self.steady, self.done_at = now, None, None, None
+        if self.pilot is not None:
+            self.pilot.resume(now)
+        self.message = "resumed"
+        self.log.append("resumed")
+        return True
+
     def step(self, scene: Scene | None, now: float) -> None:
         """Look at one frame (scene None: the relic popup isn't showing) and act if it's time to."""
-        if not self.running:
+        if not self.running or self.paused:
+            return
+        if not self.in_game():
+            self.pause("the game isn't in front")
             return
         if scene is None:
             self.gone_since = self.gone_since if self.gone_since is not None else now
         else:
             self.gone_since = None
-        getattr(self, f"_{self.state}")(scene, now)
+        try:
+            getattr(self, f"_{self.state}")(scene, now)
+        except NotInGame:
+            self.pause("the game isn't in front")
 
     def _start(self, scene: Scene | None, now: float) -> None:
         if scene is None:
@@ -202,7 +236,9 @@ class Buyer:
         try:
             self.press(key)
             return True
-        except Exception as error:  # e.g. the game isn't the active window: no key was sent
+        except NotInGame:
+            raise  # step() pauses; nothing was sent
+        except Exception as error:  # e.g. Windows refused the key: no key was sent
             self.stop(str(error))
             return False
 

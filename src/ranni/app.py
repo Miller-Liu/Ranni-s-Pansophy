@@ -63,6 +63,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
     events: queue.Queue[str] = queue.Queue()
     results: queue.Queue[Scene | str] = queue.Queue()  # a finished scan, or an error message
     live, stop = threading.Event(), threading.Event()
+    paused, resume = threading.Event(), threading.Event()  # full auto paused (game not in front) / asked to resume
     session = [0]  # counts how many times live was turned on: a new auto mode run each time
 
     hotkeys = Hotkeys([
@@ -80,7 +81,7 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
         input_lock.start()
     auto = (sell_below, dry_run, session, buy, skip_animation) if sell_below is not None else None
     scanner = threading.Thread(target=_scan_loop, args=(manager, scorer, layout, capture_kind, interval, live, stop,
-                                                        results, debug, auto, input_lock),
+                                                        results, debug, auto, input_lock, (paused, resume)),
                                daemon=True, name="scanner")
     scanner.start()
     signal.signal(signal.SIGINT, lambda *_: events.put("quit"))  # Ctrl+C in the console
@@ -96,7 +97,10 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
             if time.monotonic() - last_toggle[0] < 0.4:  # the same press seen twice (the lock and the hotkey)
                 continue
             last_toggle[0] = time.monotonic()
-            if live.is_set():
+            if live.is_set() and paused.is_set():  # full auto is paused: the shortcut resumes it
+                resume.set()
+                print("live: resuming")
+            elif live.is_set():
                 live.clear()
                 if input_lock is not None:
                     input_lock.hold(False)
@@ -125,7 +129,9 @@ def run(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayout, cap
               f"times,\n  SELLS relics scoring below {sell_below:g} from each batch, and closes the popup (F).\n"
               "  Start in the Small Jar shop with the relic to buy highlighted and the game in front. "
               "Ctrl+Alt+Space stops it.")
-        print("  Your keyboard and mouse are LOCKED while it runs: Ctrl+Alt+Space stops it and unlocks.")
+        print("  Your keyboard and mouse are LOCKED while it runs: Ctrl+Alt+Space stops it and unlocks.\n"
+              "  If the game leaves the front (e.g. a touchpad gesture), it PAUSES and unlocks: click back into the "
+              "game,\n  then Ctrl+Alt+Space resumes (Ctrl+Alt+End quits).")
     elif sell_below is not None:
         what = "only presses right (dry run)" if dry_run else f"SELLS relics scoring below {sell_below:g} (presses 3)"
         print(f"AUTO MODE: once live, Ranni {what} and goes right until the last relic.\n"
@@ -157,7 +163,9 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
                interval: float, live: threading.Event, stop: threading.Event,
                results: queue.Queue[Scene | str], debug: bool,
                auto: tuple[float, bool, list[int], tuple[int, int] | None, bool] | None,
-               input_lock: InputLock | None = None) -> None:
+               input_lock: InputLock | None = None,
+               pausing: tuple[threading.Event, threading.Event] | None = None) -> None:
+    """pausing: (paused, resume): set paused while full auto is paused; resume is set to ask it to go on."""
     capture = engine = reader = None
     pilot: AutoPilot | None = None
     buyer: Buyer | None = None
@@ -189,9 +197,16 @@ def _scan_loop(manager: EffectManager, scorer: Scorer | None, layout: ScreenLayo
                 grabbed = time.perf_counter()
                 scene = reader.look(frame)
                 if buyer is not None:
+                    if pausing is not None and pausing[1].is_set():
+                        pausing[1].clear()
+                        buyer.resume(time.monotonic())
                     buyer.step(scene, time.monotonic())
+                    if pausing is not None and buyer.paused and buyer.running:
+                        pausing[0].set()
+                    elif pausing is not None:
+                        pausing[0].clear()
                     if input_lock is not None and live.is_set():
-                        input_lock.hold(buyer.running)
+                        input_lock.hold(buyer.running and not buyer.paused)  # paused: let go, to click the game
                 elif pilot is not None:
                     pilot.step(scene, time.monotonic())
                 if pilot is not None:
@@ -228,7 +243,7 @@ def _new_buyer(sell_below: float, buy: tuple[int, int], reader: LiveReader, skip
 
     rounds, amount = buy
     return Buyer(sell_below, keys.press, rounds, amount, reader.row.remove,
-                 lambda: reader.start_over("full auto: the new relics settled"), skip_animation)
+                 lambda: reader.start_over("full auto: the new relics settled"), skip_animation, keys.in_game)
 
 
 def _new_pilot(sell_below: float, dry_run: bool, reader: LiveReader) -> AutoPilot:

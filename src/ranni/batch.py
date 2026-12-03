@@ -11,6 +11,8 @@ is in the row (icons, the ">" arrow): it goes through exactly `count` relics fro
 After the last one it's done. The popup closing after a sale means every relic was sold: done too.
 
 Keys are only pressed on frames where the popup shows (step() is given a scene), never in the shop.
+If the game isn't in front, press() raises NotInGame: nothing was sent or recorded, and it's passed on to the buyer,
+which pauses (resume() then restarts the waits).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ranni.autopilot import judge
+from ranni.keys import NotInGame
 from ranni.scan import Scene
 
 CONFIRM = 0.3  # seconds a read must stay the same before it's judged
@@ -100,25 +103,31 @@ class BatchPilot:
         verdict, why = judge(scene, self.threshold)
         name = scene.lines[0].text if scene.lines else "?"
         sell = verdict == "sell"
+        n = self.index + 1
+        last_kept = not sell and n >= self.count  # kept the last one: nothing more to press
+        if not last_kept and not self._press("3" if sell else "right"):
+            return
         if sell:
             self.tally.sold += 1
         elif verdict == "keep":
             self.tally.kept += 1
         else:
             self.tally.unsure += 1
-        n = self.index + 1
         self.message = f"{n}/{self.count} {name}: {why} -> {'sold' if sell else 'kept'}"
         self.log.append(f"{n:>2}/{self.count}  {name}  ·  {why}  ->  {'sold' if sell else 'kept'}")
         self.acted_at, self.read_after = now, now
         if sell:
             self.place = scene.places[scene.selected] if scene.selected is not None and \
                 scene.selected < len(scene.places) else None
-            if self._press("3"):
-                self.state = "selling"
-        elif n >= self.count:  # kept the last one: nothing more to press
+            self.state = "selling"
+        elif last_kept:
             self._finish(f"went through all {self.count}")
-        elif self._press("right"):
+        else:
             self.state = "moving"
+
+    def resume(self, now: float) -> None:
+        """After a pause: whatever was being waited for gets its full wait again."""
+        self.waiting_since = self.acted_at = now
 
     def _forget(self) -> None:
         if self.place is not None:
@@ -133,7 +142,9 @@ class BatchPilot:
         try:
             self.press(key)
             return True
-        except Exception as error:  # e.g. the game isn't the active window: no key was sent
+        except NotInGame:
+            raise  # the buyer pauses
+        except Exception as error:  # e.g. Windows refused the key: no key was sent
             self.state, self.message = "stopped", f"stopped: {error}"
             self.log.append(self.message)
             return False

@@ -219,6 +219,11 @@ Full auto always locks your keyboard and mouse out while it runs (low-level hook
 key releases and **Ctrl+Alt+Space** / **Ctrl+Alt+End** still work). It unlocks when full auto finishes or stops, when
 live is turned off, or if Ranni quits or crashes. **Ctrl+Alt+Del** always works. A gamepad isn't locked.
 
+Touchpad gestures (e.g. three fingers up for Task View) are handled by Windows before any program sees them, so the
+lock can't block them; turning them off in Settings → Bluetooth & devices → Touchpad avoids it. If the game leaves the
+front anyway, full auto **pauses** (no keys, unlocked, its waits stop counting): click back into the game and press
+**Ctrl+Alt+Space** to resume from the same step (while paused, Ctrl+Alt+End quits).
+
 ### 9. Best loadouts from your save (`save/`, `loadout.py`, `loadout_report.py`)
 
 `ranni relics` reads every relic and vessel you own from the save file and prints, for each build in `builds.json`,

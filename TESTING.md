@@ -101,6 +101,9 @@ If keys don't do anything in game at all, the game may ignore simulated input: t
 6. The lock is always on with `--buy`. While it runs, your keys and mouse should do nothing (the console says "lock: keyboard and
    mouse locked"). Press **Ctrl+Alt+Space**: it must stop and unlock ("lock: ... unlocked"). If the lock ever doesn't
    let go: **Ctrl+Alt+Del** → Task Manager → end Python.
+7. Pause: while it runs, swipe three fingers up (Task View). The console should say `full auto: paused: the game isn't
+   in front` and your mouse should work again. Click back into the game, press **Ctrl+Alt+Space**: `resumed`, it locks
+   again and carries on with the same batch.
 
 ## 3c. Best loadouts from your save
 

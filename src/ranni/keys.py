@@ -51,6 +51,11 @@ class NotInGame(RuntimeError):
     """The game isn't the active window, so no key was sent."""
 
 
+def in_game() -> bool:
+    """Whether the game is the active window (keys would reach it)."""
+    return GAME in active_program().lower()
+
+
 def press(name: str) -> None:
     """Press and release one key from KEYS, in the game. Raises NotInGame if the game isn't the active window."""
     program = active_program()
