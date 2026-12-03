@@ -98,7 +98,7 @@ If keys don't do anything in game at all, the game may ignore simulated input: t
    `2/2 ...` → "batch done" → F closes the popup → "done: bought 1 times".
 4. If the quantity box opens slower than Ranni presses ↑ (the count ends up wrong), tell me: the waits are guesses.
 5. Then for real: `uv run ranni run --auto 8 --buy 5 --amount 10 --ui qt`.
-6. The lock is on by default (`--no-lock` turns it off). While it runs, your keys and mouse should do nothing (the console says "lock: keyboard and
+6. The lock is always on with `--buy`. While it runs, your keys and mouse should do nothing (the console says "lock: keyboard and
    mouse locked"). Press **Ctrl+Alt+Space**: it must stop and unlock ("lock: ... unlocked"). If the lock ever doesn't
    let go: **Ctrl+Alt+Del** → Task Manager → end Python.
 

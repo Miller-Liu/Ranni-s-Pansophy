@@ -199,7 +199,10 @@ alt-tab away it stops instead of typing into another program. Closing the popup 
 Three tiers: `ranni run` only rates (no keys); `--auto 8` sells/keeps the relics on screen; `--auto 8 --buy 5
 --amount 10` also buys. Highlight the relic to buy in the Small Jar shop (normal, deep...) and turn live on. Each round:
 
-1. Blind, on timers: **F** on the highlighted relic (opens the quantity box at 1), **↑** amount − 1 times, **F** (buy).
+1. Blind, on timers: **F** on the highlighted relic (opens the quantity box at 1), arrows to the amount (**↑** for
+   2–5; **↓** for 6–10, since 1 wraps around to 10: 10 is one ↓), **F** (buy). `--amount` is 1–10. With
+   `--skip-animation`, one more **F** skips the relics' opening animation, pressed only once the relics are seen
+   moving (on a popup that has stopped moving, F would close it).
 2. The relic popup appears → wait until its relics stop moving (it opens with an animation).
 3. Go through exactly `--amount` relics by counting: rate, **3** (sell) or **→** (keep), wait for the next relic's
    effects, repeat. No row tracking: it knows how many it bought. If the game bought fewer (Murk ran short) or a key
@@ -210,9 +213,9 @@ Three tiers: `ranni run` only rates (no keys); `--auto 8` sells/keeps the relics
 3 and → are only pressed while the relic popup shows. It stops if the popup doesn't appear (8 s), doesn't close, or the
 game isn't in front. `--buy` can't be combined with `--dry-run` (buying spends Murk). If it stops after buying with
 "no relics appeared", the quantity box may still be open: close it yourself. Being blind, if the first F doesn't open
-the box, the ↑ presses move the shop's cursor: check it before running again.
+the box, the arrow presses move the shop's cursor: check it before running again.
 
-Full auto locks your keyboard and mouse out while it runs (`--no-lock` turns that off) (low-level hooks drop your input; Ranni's own keys,
+Full auto always locks your keyboard and mouse out while it runs (low-level hooks drop your input; Ranni's own keys,
 key releases and **Ctrl+Alt+Space** / **Ctrl+Alt+End** still work). It unlocks when full auto finishes or stops, when
 live is turned off, or if Ranni quits or crashes. **Ctrl+Alt+Del** always works. A gamepad isn't locked.
 

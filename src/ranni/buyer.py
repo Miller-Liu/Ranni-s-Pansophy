@@ -1,13 +1,16 @@
 """
 Full auto (`ranni run --auto 8 --buy 5 --amount 10`): buy relics in the Small Jar Bazaar shop, go through each batch,
-and buy again, ROUNDS times. Your keyboard and mouse are locked out meanwhile (lock.py; --no-lock to not).
+and buy again, ROUNDS times. Your keyboard and mouse are locked out meanwhile (lock.py); Ctrl+Alt+Space stops.
 
 Before starting, highlight the relic you want to buy in the shop (normal, deep, ...). Buying is done blind, on timers,
 without reading the shop's quantity box:
   1. shop      The relic popup has been gone for SHOP_WAIT: press F (opens the quantity box for the highlighted relic),
-               wait OPEN_WAIT, press up AMOUNT - 1 times (the box starts at 1), wait CONFIRM_WAIT, press F (buy).
+               wait OPEN_WAIT, set the amount with arrows (the box starts at 1: up AMOUNT - 1 times for 2-5; for 6-10
+               down, since 1 wraps around to 10: 10 is one down, 6 is five), wait CONFIRM_WAIT, press F (buy).
   2. waiting   Wait for the relic popup (POPUP_TIMEOUT, else stop: probably not enough Murk).
   3. settling  Wait for its relics to stop moving (it opens with an animation): the row must look the same for SETTLE.
+               With skip_animation, press F once as soon as the relics are seen moving, to skip the animation. Only
+               then: on a popup that has stopped moving, F would close it instead.
                Then the reader remembers the row from scratch (restart), for the overlay's scores.
   4. row       A BatchPilot (batch.py) goes through exactly AMOUNT relics: sells below the score, keeps the rest.
   5. dismiss   Press F to close the popup (unless it closed by itself: everything sold), and back to 1.
@@ -27,8 +30,9 @@ from ranni.scan import Scene
 
 SHOP_WAIT = 0.8  # seconds the popup must be gone before buying (its closing animation)
 OPEN_WAIT = 0.8  # seconds after F for the quantity box to open
-KEY_GAP = 0.15  # seconds between up presses
-CONFIRM_WAIT = 0.4  # seconds after the last up before F
+KEY_GAP = 0.15  # seconds between arrow presses
+CONFIRM_WAIT = 0.4  # seconds after the last arrow before F
+MAX_AMOUNT = 10  # the most the quantity box goes to; down from 1 wraps around to it
 POPUP_TIMEOUT = 8.0  # the relic popup must appear within this after buying
 SETTLE = 1.0  # seconds the new row must look the same before going through it
 SETTLE_TIMEOUT = 10.0  # the row must settle within this after appearing
@@ -42,9 +46,11 @@ RowLook = tuple[tuple[tuple[int, ...], ...], int | None]  # where the row's tile
 
 class Buyer:
     def __init__(self, threshold: float, press: Callable[[str], None], rounds: int, amount: int,
-                 forget: Callable[[int], None] = lambda place: None, restart: Callable[[], None] = lambda: None):
+                 forget: Callable[[int], None] = lambda place: None, restart: Callable[[], None] = lambda: None,
+                 skip_animation: bool = False):
         """
-        threshold: sell relics scoring below it. press(key): "f", "up", "3" or "right" in the game.
+        threshold: sell relics scoring below it. press(key): "f", "up", "down", "3" or "right" in the game.
+        amount: 1 to MAX_AMOUNT. skip_animation: press F once more after buying, to skip the opening animation.
         forget(place): a relic of the reader's row was sold. restart(): have the reader remember the row from scratch.
         """
         self.threshold = threshold
@@ -53,6 +59,8 @@ class Buyer:
         self.amount = amount
         self.forget = forget
         self.restart = restart
+        self.skip_animation = skip_animation
+        self.skipped = False  # this round's skip F was pressed
         self.state = "start"  # start, shop, buying, waiting, settling, row, dismissing, done, stopped
         self.message = "starting"
         self.bought = 0  # purchases made
@@ -105,8 +113,9 @@ class Buyer:
             return
         assert self.gone_since is not None
         if now - self.gone_since >= SHOP_WAIT:
-            self.keys = [("f", 0.0)] + [("up", OPEN_WAIT if i == 0 else KEY_GAP) for i in range(self.amount - 1)] + \
-                        [("f", CONFIRM_WAIT if self.amount > 1 else OPEN_WAIT + CONFIRM_WAIT)]
+            arrows = amount_keys(self.amount)
+            self.keys = [("f", 0.0)] + [(key, OPEN_WAIT if i == 0 else KEY_GAP) for i, key in enumerate(arrows)] + \
+                        [("f", CONFIRM_WAIT if arrows else OPEN_WAIT + CONFIRM_WAIT)]
             self._go("buying", now, f"buying {self.amount}")
 
     def _buying(self, scene: Scene | None, now: float) -> None:
@@ -121,6 +130,7 @@ class Buyer:
         if not self.keys:
             self.bought += 1
             self.bought_at = now
+            self.skipped = False
             self.log.append(f"bought {self.amount} ({self.bought}/{self.rounds})")
             self._go("waiting", now, "waiting for the relics")
 
@@ -139,7 +149,12 @@ class Buyer:
             return
         look = _row_look(scene)
         if self.steady is None or self.steady[0] != look:
+            moving = self.steady is not None  # it looked different on the last frame: the animation is playing
             self.steady = (look, now)
+            if moving and self.skip_animation and not self.skipped:
+                self.skipped = True
+                if self._press("f"):
+                    self.log.append("F: skipping the opening animation")
         elif now - self.steady[1] >= SETTLE:
             self.restart()
             self._new_batch(self.bought_at)
@@ -190,6 +205,13 @@ class Buyer:
         except Exception as error:  # e.g. the game isn't the active window: no key was sent
             self.stop(str(error))
             return False
+
+
+def amount_keys(amount: int) -> list[str]:
+    """The arrows that take the quantity box from 1 to amount: up for 2-5, down (wrapping from 1 to 10) for 6-10."""
+    if amount <= MAX_AMOUNT // 2:
+        return ["up"] * (amount - 1)
+    return ["down"] * (MAX_AMOUNT + 1 - amount)
 
 
 def _row_look(scene: Scene) -> RowLook:

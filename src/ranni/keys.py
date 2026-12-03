@@ -1,5 +1,5 @@
 """
-Pressing keys in the game, for auto mode (`ranni run --auto`; with --buy also F and up, for buyer.py). Windows only.
+Pressing keys in the game, for auto mode (`ranni run --auto`; with --buy also F, up and down, for buyer.py). Windows only.
 
 UNTESTED: written on macOS.
 
@@ -24,6 +24,7 @@ KEYS: dict[str, tuple[int, bool]] = {
     "right": (0x4D, True),
     "3": (0x04, False),
     "up": (0x48, True),  # full auto (buyer.py): one more in the shop's quantity box
+    "down": (0x50, True),  # full auto: one less (from 1 it wraps to the most, 10: quicker for 6-10)
     "f": (0x21, False),  # full auto: confirm (buy the highlighted relic, OK in the quantity box, dismiss the popup)
 }
 
