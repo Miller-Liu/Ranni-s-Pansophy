@@ -46,6 +46,7 @@ PANEL_PIXEL = 24  # brightness 0-255
 PANEL_CHANGED = 0.0003  # ~5 pixels of a 1080p effects area: one changed digit is more
 FORGET_AFTER = 0.25  # seconds the popup must be gone before its row is forgotten (a new popup is a new row)
 RESTART_AFTER = 2.0  # seconds the visible relics may not line up with the remembered row before starting a new one
+REREAD_HEIGHT = 48  # a line read again on its own is enlarged so its letters are about this many pixels tall
 
 
 class LiveReader:
@@ -179,6 +180,16 @@ class LiveReader:
         lines = self._ocr(image)
         bullets = [line.box is not None and has_bullet(image, line.box) for line in lines]
         effects, deep = find_relic_effects(lines, self.manager, bullets)
+        for i, line in enumerate(lines):  # an effect's line that matched nothing: read it again on its own
+            if not bullets[i] or line.box is None or any(i in e.lines for e in effects):
+                continue
+            text = self._reread(image, line.box)
+            if not text or text == line.text:
+                continue
+            retry = lines[:i] + [OcrLine(text, line.y, line.box)] + lines[i + 1:]
+            found, found_deep = find_relic_effects(retry, self.manager, bullets)
+            if len(found) > len(effects):  # only if it now matches; a worse read changes nothing
+                lines, effects, deep = retry, found, found_deep
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
         return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None,
                      bullets=bullets)
@@ -204,6 +215,30 @@ class LiveReader:
                 x, y, lw, lh = line.box
                 line.box = (round(x / f) + x0, round(y / f) + y0, round(lw / f), round(lh / f))
         return join_rows(lines)
+
+    def _reread(self, image: np.ndarray, box: Box) -> str:
+        """
+        Read one line again, on its own and enlarged more: from its first letter to the right edge of the effects area.
+        Windows OCR sometimes leaves out a short word at the end of a line, like the "+2" of "Mind +2"; alone and
+        bigger, it reads it. Only done for an effect's line that matched nothing, so it's rare.
+        """
+        if self.engine is None:
+            return ""
+        ex, _, ew, _ = to_pixels(self.layout.effects, image)
+        x, y, _, h = box
+        margin = max(2, h // 3)
+        left, right = max(0, x - margin), ex + ew  # the icon is further left than the margin
+        top, bottom = max(0, y - margin), y + h + margin
+        if right - left < 2 or bottom - top < 2:
+            return ""
+        gray = cv2.cvtColor(image[top:bottom, left:right], cv2.COLOR_BGR2GRAY)
+        f = max(2.0, REREAD_HEIGHT / max(1, h))
+        gray = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+        pad = REREAD_HEIGHT  # some empty panel around it, as OCR reads text best with room around it
+        gray = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=int(np.median(gray)))
+        lines = read_text(gray, self.engine)
+        lines.sort(key=lambda line: line.box[0] if line.box else 0)
+        return " ".join(line.text for line in lines).strip()
 
 
 def _same(a: np.ndarray, b: np.ndarray) -> bool:

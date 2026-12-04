@@ -117,10 +117,11 @@ class EffectManager:
           1. Without anything before the first letter: every effect starts with a letter or "[", so that's the icon.
           2. The line as it is.
           3. Without its first word, if that's only 1-3 characters (the icon read as letters, like "lil").
-        Before that, a "1" read as a letter right after a "+" is put back ("Mind +l" -> "Mind +1"): digits are never
-        treated as typos when matching, and no effect has a letter right after "+".
+        Before that, a "1" or "2" read as a letter right after a "+" is put back ("Mind +l" -> "Mind +1", "+Z" -> "+2"):
+        digits are never treated as typos when matching, and no effect has a letter right after "+".
         """
         text = re.sub(r"\+\s*[lI|!i](?![A-Za-z])", "+1", text)
+        text = re.sub(r"\+\s*[Zz](?![A-Za-z])", "+2", text)
         cleaned = re.sub(r"^[^A-Za-z\[]+", "", text)
         first, _, rest = text.partition(" ")
         variants = [cleaned, text, rest.strip() if len(first) <= 3 else ""]
