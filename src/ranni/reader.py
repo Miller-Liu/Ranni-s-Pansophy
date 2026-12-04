@@ -30,7 +30,7 @@ from ranni.relics.builds import Scorer
 from ranni.relics.manager import EffectManager
 from ranni.scan import Scene, find_relic_effects, score_text
 from ranni.screen.check import FrameCheck
-from ranni.screen.layout import has_bullet, join_rows
+from ranni.screen.layout import has_bullet, join_rows, union
 from ranni.screen.prep import cover_icons
 from ranni.screen.ocr import OcrEngine, OcrLine, read_text
 from ranni.screen.regions import ScreenLayout, to_pixels
@@ -185,10 +185,10 @@ class LiveReader:
                 continue
             tries = self._reread(image, line.box, line.text)
             fixed = None
-            for text in tries:
+            for text, box in tries:
                 if not text or text == line.text:
                     continue
-                retry = lines[:i] + [OcrLine(text, line.y, line.box)] + lines[i + 1:]
+                retry = lines[:i] + [OcrLine(text, line.y, union(line.box, box))] + lines[i + 1:]
                 for marks in (bullets, bullets[:i] + [True] + bullets[i + 1:]):  # as read, or as starting an effect
                     found, found_deep = find_relic_effects(retry, self.manager, marks)
                     if len(found) > len(effects):  # only if it now matches; a worse read changes nothing
@@ -196,7 +196,7 @@ class LiveReader:
                         break
                 if fixed:
                     break
-            print(f"read again: line {i + 1} {line.text!r} -> tries {tries} -> "
+            print(f"read again: line {i + 1} {line.text!r} -> tries {[text for text, _ in tries]} -> "
                   f"{repr(fixed) if fixed else 'still no effect'}", flush=True)
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
         return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None,
@@ -224,9 +224,9 @@ class LiveReader:
                 line.box = (round(x / f) + x0, round(y / f) + y0, round(lw / f), round(lh / f))
         return join_rows(lines)
 
-    def _reread(self, image: np.ndarray, box: Box, text: str) -> list[str]:
+    def _reread(self, image: np.ndarray, box: Box, text: str) -> list[tuple[str, Box | None]]:
         """
-        Read one line again, on its own and enlarged more, a few ways; returns what each way read.
+        Read one line again, on its own and enlarged more, a few ways; returns what each way read, and where on screen.
         Windows OCR sometimes leaves out a short word at the end of a line, like the "+2" of "Mind +2". Only done for a
         line that matched nothing, so it's rare. The ways, from the line's first letter to the effects area's right edge:
           1. dark letters on white (black and white only), which Windows OCR reads best;
@@ -239,33 +239,53 @@ class LiveReader:
         x, y, w, h = box
         margin = max(2, h // 3)
         top, bottom = max(0, y - margin), y + h + margin
-        line = self._strip(image, max(0, x - margin), ex + ew, top, bottom, h)
-        tail = self._strip(image, x + w, ex + ew, top, bottom, h)
+        line = _Strip.cut(image, max(0, x - margin), ex + ew, top, bottom, h)
         if line is None:
             return []
-        dark_on_white = cv2.threshold(line, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
-        tries = [self._read_strip(dark_on_white), self._read_strip(line)]
+        tries = [self._read_strip(line, dark_on_white=True), self._read_strip(line)]
+        tail = _Strip.cut(image, x + w, ex + ew, top, bottom, h)
         if tail is not None:
-            rest = self._read_strip(cv2.threshold(tail, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1])
-            tries.append(f"{text} {rest}" if rest else "")
+            rest, where = self._read_strip(tail, dark_on_white=True)
+            tries.append((f"{text} {rest}", where) if rest else ("", None))
         return tries
 
-    @staticmethod
-    def _strip(image: np.ndarray, left: int, right: int, top: int, bottom: int, h: int) -> np.ndarray | None:
-        """A part of the screen in grey, enlarged so letters are about REREAD_HEIGHT tall, with empty panel around."""
+    def _read_strip(self, strip: _Strip, dark_on_white: bool = False) -> tuple[str, Box | None]:
+        """What OCR reads in a strip, left to right, and the box around it in screen pixels."""
+        assert self.engine is not None
+        gray = strip.gray
+        if dark_on_white:
+            gray = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
+        lines = read_text(gray, self.engine)
+        lines.sort(key=lambda line: line.box[0] if line.box else 0)
+        box = None
+        for line in lines:
+            box = union(box, strip.to_screen(line.box))
+        return " ".join(line.text for line in lines).strip(), box
+
+
+class _Strip:
+    """A part of the screen in grey, enlarged so letters are about REREAD_HEIGHT tall, with empty panel around."""
+
+    def __init__(self, gray: np.ndarray, left: int, top: int, f: float):
+        self.gray, self.left, self.top, self.f = gray, left, top, f
+
+    @classmethod
+    def cut(cls, image: np.ndarray, left: int, right: int, top: int, bottom: int, h: int) -> _Strip | None:
         if right - left < 2 or bottom - top < 2:
             return None
         gray = cv2.cvtColor(image[top:bottom, left:right], cv2.COLOR_BGR2GRAY)
         f = max(2.0, REREAD_HEIGHT / max(1, h))
         gray = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
         pad = REREAD_HEIGHT  # OCR reads text best with room around it
-        return cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=int(np.median(gray)))
+        gray = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=int(np.median(gray)))
+        return cls(gray, left - round(pad / f), top - round(pad / f), f)
 
-    def _read_strip(self, gray: np.ndarray) -> str:
-        assert self.engine is not None
-        lines = read_text(gray, self.engine)
-        lines.sort(key=lambda line: line.box[0] if line.box else 0)
-        return " ".join(line.text for line in lines).strip()
+    def to_screen(self, box: Box | None) -> Box | None:
+        """A box in the strip's pixels -> screen pixels."""
+        if box is None:
+            return None
+        x, y, w, h = box
+        return (round(x / self.f) + self.left, round(y / self.f) + self.top, round(w / self.f), round(h / self.f))
 
 def _same(a: np.ndarray, b: np.ndarray) -> bool:
     """Whether two thumbnails of the effects area show the same thing."""
