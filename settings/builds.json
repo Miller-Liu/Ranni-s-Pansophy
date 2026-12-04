@@ -34,8 +34,22 @@
         "[Scholar] Earn runes for each additional specimen acquired with Character Skill": 4,
         "Defeating enemies fills more of the Art gauge": 4,
         "[Scholar] Prevent slowing of Character Skill progress": 3,
-        "Stamina Recovery upon Landing Attacks": 3,
         "Small pouch in possession at start of expedition": 3
+      },
+      "deep effect": {},
+      "deep curse": {}
+    },
+    "Favorite Team Build": {
+      "normal effect": {
+        "Change compatible armament skill to blood blade at start of expedition": 5,
+        "Starting armament inflicts Frost": 5,
+        "Item confer effect to all nearby allies": 5,
+        "[Scholar] Earn runes for each additional specimen acquired with Character Skill": 5,
+        "[Scholar] Allies targeted by Character Skill gain boosted attack": 5,
+        "[Scholar] Continuous damage inflicted on targets threaded by Ultimate Art": 4,
+        "Small pouch in possession at start of expedition": 4,
+        "Flask Also Heals Allies": 3,
+        "Defeating enemies fills more of the Art gauge": 3
       },
       "deep effect": {},
       "deep curse": {}
