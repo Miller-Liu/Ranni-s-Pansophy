@@ -180,16 +180,24 @@ class LiveReader:
         lines = self._ocr(image)
         bullets = [line.box is not None and has_bullet(image, line.box) for line in lines]
         effects, deep = find_relic_effects(lines, self.manager, bullets)
-        for i, line in enumerate(lines):  # an effect's line that matched nothing: read it again on its own
-            if not bullets[i] or line.box is None or any(i in e.lines for e in effects):
+        for i, line in enumerate(lines):  # a line that matched nothing (not the name): read it again on its own
+            if i == 0 or line.box is None or any(i in e.lines for e in effects):
                 continue
-            text = self._reread(image, line.box)
-            if not text or text == line.text:
-                continue
-            retry = lines[:i] + [OcrLine(text, line.y, line.box)] + lines[i + 1:]
-            found, found_deep = find_relic_effects(retry, self.manager, bullets)
-            if len(found) > len(effects):  # only if it now matches; a worse read changes nothing
-                lines, effects, deep = retry, found, found_deep
+            tries = self._reread(image, line.box, line.text)
+            fixed = None
+            for text in tries:
+                if not text or text == line.text:
+                    continue
+                retry = lines[:i] + [OcrLine(text, line.y, line.box)] + lines[i + 1:]
+                for marks in (bullets, bullets[:i] + [True] + bullets[i + 1:]):  # as read, or as starting an effect
+                    found, found_deep = find_relic_effects(retry, self.manager, marks)
+                    if len(found) > len(effects):  # only if it now matches; a worse read changes nothing
+                        lines, bullets, effects, deep, fixed = retry, marks, found, found_deep, text
+                        break
+                if fixed:
+                    break
+            print(f"read again: line {i + 1} {line.text!r} -> tries {tries} -> "
+                  f"{repr(fixed) if fixed else 'still no effect'}", flush=True)
         score = self.scorer.score([e.match for e in effects]) if self.scorer and effects else None
         return Scene((w, h), [], effects=effects, score=score, lines=lines, deep=deep if lines else None,
                      bullets=bullets)
@@ -216,30 +224,48 @@ class LiveReader:
                 line.box = (round(x / f) + x0, round(y / f) + y0, round(lw / f), round(lh / f))
         return join_rows(lines)
 
-    def _reread(self, image: np.ndarray, box: Box) -> str:
+    def _reread(self, image: np.ndarray, box: Box, text: str) -> list[str]:
         """
-        Read one line again, on its own and enlarged more: from its first letter to the right edge of the effects area.
-        Windows OCR sometimes leaves out a short word at the end of a line, like the "+2" of "Mind +2"; alone and
-        bigger, it reads it. Only done for an effect's line that matched nothing, so it's rare.
+        Read one line again, on its own and enlarged more, a few ways; returns what each way read.
+        Windows OCR sometimes leaves out a short word at the end of a line, like the "+2" of "Mind +2". Only done for a
+        line that matched nothing, so it's rare. The ways, from the line's first letter to the effects area's right edge:
+          1. dark letters on white (black and white only), which Windows OCR reads best;
+          2. the plain grey line;
+          3. the line as first read, plus only the part right of it (where a dropped "+2" is), read alone.
         """
         if self.engine is None:
-            return ""
+            return []
         ex, _, ew, _ = to_pixels(self.layout.effects, image)
-        x, y, _, h = box
+        x, y, w, h = box
         margin = max(2, h // 3)
-        left, right = max(0, x - margin), ex + ew  # the icon is further left than the margin
         top, bottom = max(0, y - margin), y + h + margin
+        line = self._strip(image, max(0, x - margin), ex + ew, top, bottom, h)
+        tail = self._strip(image, x + w, ex + ew, top, bottom, h)
+        if line is None:
+            return []
+        dark_on_white = cv2.threshold(line, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
+        tries = [self._read_strip(dark_on_white), self._read_strip(line)]
+        if tail is not None:
+            rest = self._read_strip(cv2.threshold(tail, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1])
+            tries.append(f"{text} {rest}" if rest else "")
+        return tries
+
+    @staticmethod
+    def _strip(image: np.ndarray, left: int, right: int, top: int, bottom: int, h: int) -> np.ndarray | None:
+        """A part of the screen in grey, enlarged so letters are about REREAD_HEIGHT tall, with empty panel around."""
         if right - left < 2 or bottom - top < 2:
-            return ""
+            return None
         gray = cv2.cvtColor(image[top:bottom, left:right], cv2.COLOR_BGR2GRAY)
         f = max(2.0, REREAD_HEIGHT / max(1, h))
         gray = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
-        pad = REREAD_HEIGHT  # some empty panel around it, as OCR reads text best with room around it
-        gray = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=int(np.median(gray)))
+        pad = REREAD_HEIGHT  # OCR reads text best with room around it
+        return cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=int(np.median(gray)))
+
+    def _read_strip(self, gray: np.ndarray) -> str:
+        assert self.engine is not None
         lines = read_text(gray, self.engine)
         lines.sort(key=lambda line: line.box[0] if line.box else 0)
         return " ".join(line.text for line in lines).strip()
-
 
 def _same(a: np.ndarray, b: np.ndarray) -> bool:
     """Whether two thumbnails of the effects area show the same thing."""
