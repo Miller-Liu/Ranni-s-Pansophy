@@ -3,13 +3,15 @@
 A screen-reading helper for *Elden Ring Nightreign* on Windows. On the **Small Jar Bazaar** popup it reads each relic's
 effects with Windows OCR, scores the relic against your builds, and shows the scores on a click-through overlay. It
 remembers which relic is which as you scroll the row. With `--auto` it also goes through the row for you, selling the
-relics that score too low.
+relics that score too low; with `--buy` (full auto) it buys the relics too, over and over.
 
-It never reads or writes game memory. Without `--auto` it sends no input to the game; with it, it presses only
-**→** (next relic) and **3** (sell), and only while the game is the active window.
+It never reads or writes game memory, and only ever reads the save file. Without `--auto` it sends no input to the
+game. With `--auto` it presses only **→** (next relic) and **3** (sell); full auto adds **F**, **↑** and **↓** (to buy).
+Keys are only sent while the game is the active window.
 
-> Status: works in game for Small Jar Bazaar (live overlay, tracking, auto mode). Relic Rites and the end screen are
-> not done yet. Windows only; developed on a Mac, where everything except capture, OCR, hotkeys and the overlay runs.
+> Status: works in game for Small Jar Bazaar (live overlay, tracking, auto mode, full auto). Relic Rites and the end
+> screen are not done yet. Windows only; developed on a Mac, where everything except capture, OCR, hotkeys and the
+> overlay runs.
 
 ---
 
@@ -38,11 +40,13 @@ uv run ranni run --ui qt --debug         # ...plus how it got there (every OCR l
 uv run ranni run --auto 8 --dry-run      # auto mode, trying it out: goes right through the row, never sells
 uv run ranni run --auto 8                # auto mode: sells relics scoring below 8, keeps the rest
 uv run ranni run --auto 8 --buy 5        # full auto: buys 10 of the highlighted shop relic, sells/keeps, 5 times
+uv run ranni run --auto 8 --buy 5 --amount 6 --skip-animation   # ...6 at a time, skipping the opening animation
 uv run ranni scan <screenshot> --debug   # one screenshot file, for checking things offline
 uv run ranni relics                      # your relics from the save: the best loadout for each build
 ```
 
-Hotkeys: **Ctrl+Alt+Space** turns live mode on/off (and stops auto mode), **Ctrl+Alt+End** quits.
+Hotkeys: **Ctrl+Alt+Space** turns live mode on/off (and stops auto mode; resumes a paused full auto),
+**Ctrl+Alt+End** quits.
 [TESTING.md](TESTING.md) has the step-by-step test plan.
 
 ---
@@ -123,6 +127,14 @@ Before OCR the area is turned grey and **each effect's little icon is painted ov
 to swallow the first word after an icon (like "[Raider]"). It's then enlarged a bit (as if the screen were 1620 px
 tall) and read by Windows OCR. Pieces of text on the same row are joined back together.
 
+**Reading a line again.** Windows OCR sometimes leaves out a short word at the end of a line, like the "+2" of
+"Mind +2", which then matches no effect. So a line that matched nothing (other than the relic's name) is read again on
+its own, enlarged more, three ways until one matches: as dark letters on white (what Windows OCR reads best), as the
+plain grey line, and the part right of the text read alone (where a dropped "+2" sits). The new read is only used if
+it turns the line into an effect, and the line's box grows to cover what it found. Each re-read prints a line to the
+console: `read again: line 2 'Mind' -> tries [...] -> 'Mind +2'`. This only happens when a line fails, so it costs
+nothing on normal relics.
+
 ### 4. Lines → effects (`scan.py`, `relics/manager.py`, `relics/pattern.py`, `relics/effect.py`)
 
 - **The first line is the relic's name.** If it says "Deep" (with one typo allowed), it's a deep relic and its lines
@@ -132,7 +144,7 @@ tall) and read by Windows OCR. Pieces of text on the same row are joined back to
 - **Each group is matched to an effect.** Each effect in the JSON files has a `pattern`: the game's wording, with
   options like `(?P<stat>Vigor|Mind|...) \+(1|2|3)`. Matching is forgiving of OCR mistakes, in this order:
   1. Junk before the first letter (the icon read as "©" or "lil") is dropped.
-  2. "+l", "+I" or "+|" is read as "+1".
+  2. "+l", "+I" or "+|" is read as "+1", and "+Z" as "+2".
   3. An **exact** match is tried, then a version with all spaces removed (OCR drops and adds spaces).
   4. Then a **fuzzy** match allows a few typos (1 per 10 characters, at least 1). A quick edit-distance check first
      rules out the effects that can't be that close, so this stays fast. Digits are never treated as typos: "+2"
@@ -275,6 +287,7 @@ src/ranni/
   reader.py             the per-frame live pipeline (check → tiles → OCR when changed → score → track)
   autopilot.py          auto mode's decisions
   buyer.py              full auto: buy in the shop, go through the batch (batch.py), close it, again
+  batch.py              full auto: go through one bought batch by counting
   lock.py               full auto's input lock: keeps your keyboard and mouse out while full auto runs
   keys.py               pressing keys in the game (only while it's the active window)
   save/                 reading the save (read-only): decrypt, inventory, game tables, matching
